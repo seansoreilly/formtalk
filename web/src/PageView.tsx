@@ -22,7 +22,7 @@ export function PageView({ source, fields, current, marks }: Props): ReactElemen
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const task = getDocument({ url: source });
+    const task = getDocument({ url: source, standardFontDataUrl: "/pdf-fonts/" });
     setFailed(false);
     task.promise.then(setPdf, () => setFailed(true));
     return () => {

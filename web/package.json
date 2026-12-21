@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "fonts": "mkdir -p public/pdf-fonts && cp node_modules/pdfjs-dist/standard_fonts/* public/pdf-fonts/",
+    "predev": "npm run fonts",
     "dev": "vite",
+    "prebuild": "npm run fonts",
     "build": "tsc && vite build",
     "lint": "biome check .",
     "test": "vitest run"

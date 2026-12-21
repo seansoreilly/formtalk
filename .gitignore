@@ -37,3 +37,4 @@ dist/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+web/public/pdf-fonts/
