@@ -445,6 +445,24 @@ async fn careless_and_hostile_requests() {
     assert_eq!(garbled.status(), StatusCode::BAD_REQUEST);
 }
 
+#[tokio::test]
+async fn the_privacy_page_is_told_whether_forms_go_to_the_layout_service() {
+    for connected in [false, true] {
+        let host = start(|c| {
+            c.di = connected.then(|| ("http://127.0.0.1:9".into(), "key".into()));
+        })
+        .await;
+        let settings: Value = reqwest::get(format!("http://{host}/api/config"))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(settings["documents"], connected);
+        assert_eq!(settings["practice"], true);
+    }
+}
+
 /// An old copy of the page asks for scripts that a new release has removed.
 #[tokio::test]
 async fn browsers_check_for_a_new_page() {

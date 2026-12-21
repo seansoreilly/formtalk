@@ -9,6 +9,7 @@ import * as api from "./api";
 import { Call } from "./call";
 import { addCaption, endTurn, type Line } from "./captions";
 import { Fields } from "./Fields";
+import { Header } from "./Header";
 import { Notice } from "./Notice";
 import { PageView } from "./PageView";
 import { recall, remember } from "./storage";
@@ -52,10 +53,15 @@ export function App(): ReactElement {
 
   return (
     <>
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 desk:px-9">
-        <strong className="text-2xl text-primary">FormTalk</strong>
-        <p>Demo only. Use made-up details.</p>
-      </header>
+      <Header>
+        <Button asChild variant="link" className="px-0">
+          {/* A new tab, because leaving this page would end a call. */}
+          <a href="/privacy" target="_blank" rel="noreferrer">
+            How your data is handled
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </Button>
+      </Header>
       {view ? (
         <Workspace
           key={view.form.form_id}

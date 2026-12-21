@@ -31,6 +31,8 @@ export interface FormView {
 
 export interface Settings {
   practice: boolean;
+  /** Uploaded forms go to Document Intelligence. */
+  documents: boolean;
   access_code: boolean;
   max_mb: number;
   max_pages: number;
