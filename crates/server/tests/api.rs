@@ -322,7 +322,7 @@ async fn limits() {
                 .to_owned()
         }
     };
-    assert!(refused().await.starts_with("The demo is busy"));
+    assert!(refused().await.starts_with("FormTalk is busy"));
     post(&host, b"hello".to_vec()).await;
     assert_eq!(
         post(&host, REGISTRATION.to_vec()).await.status(),
@@ -461,4 +461,51 @@ async fn the_privacy_page_is_told_whether_forms_go_to_the_layout_service() {
         assert_eq!(settings["documents"], connected);
         assert_eq!(settings["practice"], true);
     }
+}
+
+/// An old copy of the page asks for scripts that a new release has removed.
+#[tokio::test]
+async fn browsers_check_for_a_new_page() {
+    let host = start(|c| c.web_dir = "../../web".into()).await;
+    let page = reqwest::get(format!("http://{host}/")).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let cache = page.headers().get("cache-control");
+    assert_eq!(cache.unwrap(), "no-cache");
+    // Answers must never travel unencrypted once a browser has seen the site over HTTPS.
+    let https = page.headers().get("strict-transport-security");
+    assert_eq!(https.unwrap(), "max-age=31536000");
+}
+
+/// Not everyone has an email address or a Medicare card.
+#[tokio::test]
+async fn required_questions_can_be_left_blank() {
+    let host = start(|_| {}).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url).await;
+    talk.until("turn_complete").await;
+    let mut finished = false;
+    for _ in 0..18 {
+        let heard = talk.say("skip").await;
+        assert!(!reply(&heard).contains("say it again"), "{}", reply(&heard));
+        if heard.iter().any(|m| m["type"] == "review") {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished, "the interview never reached the review screen");
+    let form: Value = reqwest::get(format!("http://{url}"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let email = &form["form"]["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "email")
+        .unwrap();
+    assert_eq!(email["status"], "skipped");
+    let filled = reqwest::get(format!("http://{url}/filled")).await.unwrap();
+    assert_eq!(filled.status(), StatusCode::OK);
 }

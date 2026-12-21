@@ -586,4 +586,55 @@ fn round_two() {
         &[("0412 345 678", "0412345678")],
         &["0412 345 6789", "much too long"],
     );
+    // Spoken, it's longer than the box. Written down, it fits.
+    table(
+        T::Email,
+        &small,
+        &[("jo at a b dot com", "jo@ab.com")],
+        &["jane.citizen@example.com"],
+    );
+}
+
+#[test]
+fn months_and_years() {
+    table(
+        T::Expiry,
+        &Rules::default(),
+        &[
+            ("05/2030", "05/2030"),
+            ("5/2030", "05/2030"),
+            ("May 2030", "05/2030"),
+            ("may twenty thirty", "05/2030"),
+            ("it's 11 2029", "11/2029"),
+        ],
+        &["13/2099", "0/2030", "May", "2030", "3 May 2030"],
+    );
+}
+
+#[test]
+fn overseas_phones_and_day_first_dates() {
+    let r = Rules::default();
+    table(
+        T::Phone,
+        &r,
+        &[
+            ("+44 7911 123456", "+447911123456"),
+            ("0048 22 123 45 67", "+48221234567"),
+        ],
+        &["+44 123", "+1 2345 6789 0123 4567"],
+    );
+    let short = check(T::Phone, &r, "041234567").unwrap_err();
+    assert!(short.contains("9 digits"), "{short}");
+    let american = check(T::Date, &r, "12/25/1985").unwrap_err();
+    assert!(american.contains("day first"), "{american}");
+}
+
+#[test]
+fn card_expiry_with_a_short_year() {
+    table(
+        T::Expiry,
+        &Rules::default(),
+        &[("3/27", "03/2027"), ("march 27", "03/2027")],
+        &["3/7"],
+    );
 }

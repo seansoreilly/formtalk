@@ -176,7 +176,9 @@ fn guidance_blocks(pages: &[(u32, String)], seen: Option<&Analysis>) -> Vec<Bloc
     out
 }
 
-/// Whether every required field has a valid answer.
+/// Whether every required field has a valid answer, or was left blank on purpose.
 pub fn complete(form: &Form) -> bool {
-    form.fields.iter().all(|f| !f.required || f.value.is_some())
+    form.fields
+        .iter()
+        .all(|f| !f.required || f.value.is_some() || f.status == formschema::Status::Skipped)
 }

@@ -25,11 +25,14 @@ export function App(): ReactElement {
   // A reload picks up the same form.
   const [saved, setSaved] = useState(() => recall("formtalk-form"));
   const [stuck, setStuck] = useState("");
+  const [left, setLeft] = useState(false);
 
   const forget = useCallback((): void => {
     remember("formtalk-form", null);
+    remember("formtalk-review", null);
     setSaved(null);
     setStuck("");
+    setLeft(true);
   }, []);
   const restore = useCallback((): void => {
     if (!saved) return;
@@ -89,7 +92,7 @@ export function App(): ReactElement {
           )}
         </main>
       ) : (
-        <Start settings={settings} code={code} onCode={setCode} onReady={open} />
+        <Start settings={settings} code={code} returning={left} onCode={setCode} onReady={open} />
       )}
     </>
   );
@@ -98,14 +101,24 @@ export function App(): ReactElement {
 interface StartProps {
   settings: api.Settings | null;
   code: string;
+  /** Another screen has just closed, taking the keyboard's place with it. */
+  returning: boolean;
   onCode: (code: string) => void;
   onReady: (view: api.FormView) => void;
 }
 
-function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
+function Start({ settings, code, returning, onCode, onReady }: StartProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const problem = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) problem.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+  useEffect(() => {
+    if (returning) heading.current?.focus();
+  }, [returning]);
   const locked = busy || (settings?.access_code === true && !code.trim());
 
   const open = async (file: Promise<Blob> | Blob): Promise<void> => {
@@ -126,7 +139,11 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
   return (
     <main className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-8 px-4 py-6 desk:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] desk:px-9 desk:py-14">
       <div className="grid gap-4 text-xl">
-        <h1 className="mb-2 text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.02] font-bold tracking-tight text-balance">
+        <h1
+          className="mb-2 text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.02] font-bold tracking-tight text-balance"
+          ref={heading}
+          tabIndex={-1}
+        >
           Say it. We’ll write it on the form.
         </h1>
         <p>
@@ -145,15 +162,15 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
             />
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3 text-base">
-          <p>No form handy?</p>
+        <p className="text-base">No form handy? Try a sample.</p>
+        <div className="flex flex-wrap gap-3">
           <Button
             variant="outline"
             type="button"
             disabled={locked}
             onClick={() => void open(api.sample("patient-registration.pdf"))}
           >
-            Use the sample patient form
+            Patient registration
           </Button>
           <Button
             variant="outline"
@@ -161,7 +178,7 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
             disabled={locked}
             onClick={() => void open(api.sample("insurance-claim-scanned.pdf"))}
           >
-            Use the sample scanned claim
+            Scanned insurance claim
           </Button>
         </div>
       </div>
@@ -211,12 +228,34 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
           }}
         />
       </label>
+      <Sharing settings={settings} />
       {error && (
-        <div className="desk:col-span-2">
+        // On a phone the drop zone pushes this below the screen, so bring it into view.
+        <div className="desk:col-span-2" ref={problem}>
           <Notice bad>{error}</Notice>
         </div>
       )}
     </main>
+  );
+}
+
+/** Says where a form goes before anyone chooses one. Nothing to say if it stays here. */
+function Sharing({ settings }: { settings: api.Settings | null }): ReactElement | null {
+  const google = settings ? !settings.practice : false;
+  const microsoft = settings?.documents === true;
+  if (!google && !microsoft) return null;
+  const who = [google && "Google", microsoft && "Microsoft"].filter(Boolean).join(" and ");
+  return (
+    <p className="text-base desk:col-span-2">
+      To read your form{google ? " and talk with you" : ""}, FormTalk sends data to {who}, which may
+      handle it outside Australia.{" "}
+      <a
+        className="text-primary underline underline-offset-4 hover:text-foreground"
+        href="/privacy"
+      >
+        How your data is handled
+      </a>
+    </p>
   );
 }
 
@@ -230,7 +269,10 @@ type Stage = "talk" | "review" | "done";
 
 function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement {
   const [view, setView] = useState(initial);
-  const [stage, setStage] = useState<Stage>("talk");
+  // A reload keeps the review screen. The downloaded copy is gone by then, so "done" isn't kept.
+  const [stage, setStage] = useState<Stage>(() =>
+    recall("formtalk-review") === initial.form.form_id ? "review" : "talk",
+  );
   const [lines, setLines] = useState<Line[]>([]);
   const [call, setCall] = useState<Call | null>(null);
   const [live, setLive] = useState(false);
@@ -250,6 +292,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   const starter = useRef<HTMLButtonElement>(null);
   const { form, reading, notices } = view;
   const id = form.form_id;
+  useEffect(() => remember("formtalk-review", stage === "talk" ? null : id), [stage, id]);
 
   const failed = useCallback((e: unknown): void => {
     if (e instanceof api.Gone) setGone(true);
@@ -278,7 +321,9 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   }, [reviewing]);
   useEffect(() => {
     // "Stop talking" has just gone. Leave the keyboard alone if it is anywhere else.
-    if (!call && document.activeElement === document.body) starter.current?.focus();
+    // The review screen has no "Keep talking" button, so go to the answers there.
+    if (!call && document.activeElement === document.body)
+      (starter.current ?? answers.current)?.focus();
   }, [call]);
 
   useEffect(() => () => active.current?.end(), []);
@@ -359,6 +404,9 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   };
 
   const download = async (): Promise<void> => {
+    const needed = form.fields.find(api.isNeeded);
+    // A disabled button can't be reached by keyboard, so the button leads to what is missing.
+    if (needed) return document.getElementById(`edit-${needed.id}`)?.focus();
     if (saving.current) return;
     saving.current = true;
     setProblem("");
@@ -387,23 +435,17 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   };
 
   const open = form.fields.filter((f) => !f.value && f.status !== "skipped");
-  const missing = form.fields.filter((f) => f.required && !f.value).length;
-  const current = live ? (asking ?? open[0]?.id ?? null) : null;
+  const missing = form.fields.filter(api.isNeeded).length;
+  // Answers changed on the review screen don't move the agent on, so skip a question already done.
+  const waiting = open.find((f) => f.id === asking) ?? open[0];
+  const current = live ? (waiting?.id ?? null) : null;
   const answered = form.fields.filter((f) => f.value).length;
   const agent = lines.findLast((l) => l.who === "agent");
   const user = lines.findLast((l) => l.who === "user");
 
   return (
     <main className="grid items-start gap-8 px-4 pt-2 pb-12 desk:grid-cols-[minmax(0,1.15fr)_minmax(22rem,1fr)] desk:px-9">
-      <div className="paper overflow-auto rounded-xl bg-card shadow-lg shadow-primary/10 ring-1 ring-border desk:sticky desk:top-4 desk:max-h-[calc(100vh-2rem)]">
-        <PageView
-          source={finished ?? `${api.path(id)}/original`}
-          fields={form.fields}
-          current={current}
-          marks={!finished}
-        />
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-break-word max-desk:order-first">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-break-word">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h1 className="text-3xl font-bold" ref={title} tabIndex={-1}>
             {form.title}
@@ -569,12 +611,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
             </Button>
           ) : (
             <>
-              <Button
-                type="button"
-                size="lg"
-                disabled={missing > 0 || gone}
-                onClick={() => void download()}
-              >
+              <Button type="button" size="lg" disabled={gone} onClick={() => void download()}>
                 <DownloadIcon data-icon="inline-start" aria-hidden="true" />
                 Download filled form
               </Button>
@@ -604,6 +641,14 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
             </>
           )}
         </div>
+      </div>
+      <div className="paper overflow-auto rounded-xl bg-card shadow-lg shadow-primary/10 ring-1 ring-border desk:order-first desk:sticky desk:top-4 desk:max-h-[calc(100vh-2rem)]">
+        <PageView
+          source={finished ?? `${api.path(id)}/original`}
+          fields={form.fields}
+          current={current}
+          marks={!finished}
+        />
       </div>
     </main>
   );

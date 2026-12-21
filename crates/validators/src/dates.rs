@@ -6,8 +6,14 @@ pub fn validate(rules: &Rules, input: &str, today: Date) -> Validated {
     let (d, m, y) = parse(input, rules, today).ok_or_else(|| {
         Invalid::new("I need a full date, with the day, the month and all four digits of the year.")
     })?;
-    let date =
-        Date::new(y, m, d).map_err(|_| Invalid::new("That date doesn't exist on the calendar."))?;
+    let date = Date::new(y, m, d).map_err(|_| {
+        // "12/25/1985" is how Americans write Christmas.
+        Invalid::new(if m > 12 && d <= 12 {
+            "Dates here are day first, then the month, such as 25/12/1985."
+        } else {
+            "That date doesn't exist on the calendar."
+        })
+    })?;
     if rules.not_future && date > today {
         return Err(Invalid::new("That date is in the future."));
     }
@@ -20,6 +26,33 @@ pub fn validate(rules: &Rules, input: &str, today: Date) -> Validated {
         return Err(Invalid::new("That date is too long ago for this question."));
     }
     Ok(format!("{d:02}/{m:02}/{y:04}"))
+}
+
+/// A month and year, written as 05/2030.
+pub fn month_year(rules: &Rules, input: &str, today: Date) -> Validated {
+    let bad =
+        || Invalid::new("I need the month and all four digits of the year, such as May 2030.");
+    let words: Vec<String> = tokens(input)
+        .into_iter()
+        .filter(|t| !FILLER.contains(&t.as_str()))
+        .collect();
+    let (first, rest) = words.split_first().ok_or_else(bad)?;
+    let m = match month(first) {
+        Some(m) => m,
+        // Only a number of one or two digits is a month. "2030" alone has none.
+        None if first.len() <= 2 => first.parse().map_err(|_| bad())?,
+        None => return Err(bad()),
+    };
+    if !(1..=12).contains(&m) {
+        return Err(Invalid::new("A month is a number from 1 to 12."));
+    }
+    // On a card, "27" can only mean 2027.
+    let short = match rest {
+        [w] if w.len() == 2 => w.parse::<i16>().ok().map(|n| 2000 + n),
+        _ => None,
+    };
+    let y = short.or_else(|| year(rest, rules, today)).ok_or_else(bad)?;
+    Ok(format!("{m:02}/{y:04}"))
 }
 
 /// Words people put around a date.

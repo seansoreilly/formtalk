@@ -33,10 +33,15 @@ export interface Settings {
   practice: boolean;
   /** Uploaded forms go to Document Intelligence. */
   documents: boolean;
+  /** Google keeps calls for up to 24 hours, so a dropped one can carry on. */
+  keeps_calls: boolean;
   access_code: boolean;
   max_mb: number;
   max_pages: number;
 }
+
+/** Required and not answered yet. Left blank on purpose doesn't count. */
+export const isNeeded = (f: Field): boolean => f.required && !f.value && f.status !== "skipped";
 
 /** The form has expired or been deleted. */
 export class Gone extends Error {}

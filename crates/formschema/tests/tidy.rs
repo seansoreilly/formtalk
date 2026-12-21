@@ -79,3 +79,19 @@ async fn leaves_the_form_alone_after_two_bad_replies() {
     assert!(tidy(&mut form, &model).await.is_err());
     assert_eq!(form, before);
 }
+
+#[tokio::test]
+async fn a_new_type_must_fit_in_the_box() {
+    let mut form = form();
+    let street = form.fields.iter().position(|f| f.id == "street").unwrap();
+    form.fields[street].validation.max_length = Some(2);
+    let dated = reply(&form, |f| {
+        if f["id"] == "street" {
+            f["type"] = json!("date");
+        }
+    });
+    tidy(&mut form, &Script(Mutex::new(vec![dated])))
+        .await
+        .unwrap();
+    assert_eq!(form.fields[street].kind, FieldType::Text);
+}

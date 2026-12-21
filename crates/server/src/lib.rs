@@ -73,8 +73,12 @@ pub fn app(state: Arc<App>) -> Router {
     api.nest_service("/samples", samples)
         .nest_service("/assets", assets)
         .fallback_service(web)
+        // Without this, browsers may show an old page whose scripts are gone.
+        .layer(fixed(header::CACHE_CONTROL, "no-cache"))
         .layer(fixed(header::CONTENT_SECURITY_POLICY, CONTENT_POLICY))
         .layer(fixed(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+        // Browsers ignore this over plain HTTP, so running locally is unaffected.
+        .layer(fixed(header::STRICT_TRANSPORT_SECURITY, "max-age=31536000"))
         .layer(fixed(header::REFERRER_POLICY, "no-referrer"))
         .with_state(state)
 }
@@ -83,6 +87,7 @@ async fn settings(State(app): Shared) -> Json<Value> {
     Json(json!({
         "practice": app.practice,
         "documents": app.config.di.is_some(),
+        "keeps_calls": app.config.resume_calls,
         "access_code": app.config.access_code.is_some(),
         "max_mb": app.config.max_bytes / 1024 / 1024,
         "max_pages": app.config.max_pages,

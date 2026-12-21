@@ -26,10 +26,6 @@ async fn a_turn_with_a_tool_call() {
         .await
         .ok()
         .unwrap();
-    assert_eq!(
-        next(&mut session).await,
-        Event::Resumable("mock-handle".into())
-    );
     session
         .input
         .send(Input::Audio(vec![0; 320]))
@@ -65,6 +61,26 @@ async fn a_turn_with_a_tool_call() {
         .await
         .unwrap();
     assert_eq!(next(&mut session).await, Event::Closed);
+}
+
+/// Google keeps a resumable call for up to 24 hours, so that is only asked for when wanted.
+#[tokio::test]
+async fn calls_are_resumable_only_when_asked() {
+    let base = mock::start().await.unwrap();
+    for resumable in [false, true] {
+        let config = SessionConfig {
+            resumable,
+            ..SessionConfig::default()
+        };
+        let mut session = gemini(base.clone()).connect(config).await.ok().unwrap();
+        session
+            .input
+            .send(Input::Text("[start]".into()))
+            .await
+            .unwrap();
+        let first = next(&mut session).await;
+        assert_eq!(first == Event::Resumable("mock-handle".into()), resumable);
+    }
 }
 
 #[tokio::test]

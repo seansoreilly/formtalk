@@ -128,20 +128,23 @@ impl Gemini {
             generation["speechConfig"] =
                 json!({ "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": voice } } });
         }
-        let resumption = config
-            .resume
-            .as_ref()
-            .map_or_else(|| json!({}), |h| json!({ "handle": h }));
-        json!({ "setup": {
+        let mut setup = json!({ "setup": {
             "model": format!("models/{}", self.model),
             "generationConfig": generation,
             "systemInstruction": { "parts": [{ "text": config.instructions }] },
             "tools": [{ "functionDeclarations": tools }],
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
-            "sessionResumption": resumption,
             "contextWindowCompression": { "slidingWindow": {} },
-        }})
+        }});
+        // Asking for this at all makes Google keep the conversation, sound included, for up to 24 hours.
+        if config.resumable || config.resume.is_some() {
+            setup["setup"]["sessionResumption"] = config
+                .resume
+                .as_ref()
+                .map_or_else(|| json!({}), |h| json!({ "handle": h }));
+        }
+        setup
     }
 }
 

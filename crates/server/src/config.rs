@@ -21,6 +21,8 @@ pub struct Config {
     pub max_voice_time: Duration,
     pub session_ttl: Duration,
     pub uploads_per_ten_minutes: usize,
+    /// Let a dropped call carry on where it was. Google then keeps the conversation for up to 24 hours.
+    pub resume_calls: bool,
     /// Read the caller's address from `X-Forwarded-For`. Only safe behind a proxy that sets it.
     pub trust_proxy: bool,
 }
@@ -58,6 +60,7 @@ impl Config {
             session_ttl: Duration::from_secs(30 * 60),
             uploads_per_ten_minutes: parsed("UPLOADS_PER_TEN_MINUTES", 10),
             trust_proxy: parsed("TRUST_PROXY", false),
+            resume_calls: parsed("GEMINI_RESUME_CALLS", false),
         }
     }
 }
