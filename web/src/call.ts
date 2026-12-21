@@ -34,7 +34,6 @@ export class Call {
   /** Must be created from a click, or the browser won't allow sound. */
   constructor(
     formId: string,
-    code: string,
     private readonly on: CallEvents,
   ) {
     void this.audio.resume();
@@ -42,7 +41,7 @@ export class Call {
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     this.socket = new WebSocket(url);
     this.socket.binaryType = "arraybuffer";
-    this.socket.onopen = () => this.send({ type: "start", code });
+    this.socket.onopen = () => this.send({ type: "start" });
     this.socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (typeof data === "string") this.handle(JSON.parse(data) as Message);
       else this.play(data);
@@ -116,6 +115,8 @@ export class Call {
   }
 
   async startMicrophone(): Promise<void> {
+    // An earlier try may have got the microphone and then failed.
+    for (const track of this.microphone?.getTracks() ?? []) track.stop();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
     });

@@ -12,6 +12,10 @@ const SCAN: &[u8] = include_bytes!("../../../samples/insurance-claim-scanned.pdf
 
 /// Never uses real services, whatever is in the environment.
 async fn start(change: impl FnOnce(&mut Config)) -> String {
+    start_app(change).await.0
+}
+
+async fn start_app(change: impl FnOnce(&mut Config)) -> (String, std::sync::Arc<App>) {
     let mut config = Config::from_env();
     config.gemini_key = None;
     config.di = None;
@@ -20,6 +24,7 @@ async fn start(change: impl FnOnce(&mut Config)) -> String {
     let state = App::new(config).await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
+    let running = state.clone();
     tokio::spawn(async move {
         axum::serve(
             listener,
@@ -27,7 +32,7 @@ async fn start(change: impl FnOnce(&mut Config)) -> String {
         )
         .await
     });
-    format!("127.0.0.1:{}", address.port())
+    (format!("127.0.0.1:{}", address.port()), running)
 }
 
 async fn post(host: &str, pdf: Vec<u8>) -> reqwest::Response {
@@ -67,9 +72,9 @@ async fn upload(host: &str, pdf: &[u8]) -> (String, Value) {
 struct Talk(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
 impl Talk {
-    async fn start(url: &str, code: &str) -> Self {
+    async fn start(url: &str) -> Self {
         let mut talk = Self(connect_async(format!("ws://{url}/voice")).await.unwrap().0);
-        talk.send(json!({ "type": "start", "code": code })).await;
+        talk.send(json!({ "type": "start" })).await;
         talk
     }
 
@@ -125,7 +130,7 @@ async fn the_whole_interview() {
     let early = reqwest::get(format!("http://{url}/filled")).await.unwrap();
     assert_eq!(early.status(), StatusCode::CONFLICT);
 
-    let mut talk = Talk::start(&url, "").await;
+    let mut talk = Talk::start(&url).await;
     let hello = talk.until("turn_complete").await;
     assert!(hello.iter().any(|m| m["type"] == "audio"));
     assert!(reply(&hello).contains("Full name"), "{}", reply(&hello));
@@ -204,10 +209,10 @@ async fn the_whole_interview() {
 async fn answers_survive_leaving_and_coming_back() {
     let host = start(|_| {}).await;
     let (url, _) = upload(&host, REGISTRATION).await;
-    let mut talk = Talk::start(&url, "").await;
+    let mut talk = Talk::start(&url).await;
     talk.until("turn_complete").await;
     talk.say("Jane Citizen").await;
-    let mut second = Talk::start(&url, "").await;
+    let mut second = Talk::start(&url).await;
     assert!(
         second
             .until("ended")
@@ -219,7 +224,7 @@ async fn answers_survive_leaving_and_coming_back() {
     drop(talk);
     tokio::time::sleep(Duration::from_millis(200)).await;
 
-    let mut again = Talk::start(&url, "").await;
+    let mut again = Talk::start(&url).await;
     let hello = again.until("turn_complete").await;
     assert!(reply(&hello).contains("Date of birth"), "{}", reply(&hello));
 }
@@ -228,7 +233,7 @@ async fn answers_survive_leaving_and_coming_back() {
 async fn three_failures_move_a_required_question_to_review() {
     let host = start(|_| {}).await;
     let (url, _) = upload(&host, REGISTRATION).await;
-    let mut talk = Talk::start(&url, "").await;
+    let mut talk = Talk::start(&url).await;
     talk.until("turn_complete").await;
     talk.say("Jane Citizen").await;
     for _ in 0..3 {
@@ -308,22 +313,16 @@ async fn limits() {
         StatusCode::PAYLOAD_TOO_LARGE
     );
     let (url, _) = upload(&host, REGISTRATION).await;
-    let refused = |code: &'static str| {
+    let refused = || {
         let url = url.clone();
         async move {
-            Talk::start(&url, code)
-                .await
-                .until("error")
-                .await
-                .pop()
-                .unwrap()["message"]
+            Talk::start(&url).await.until("error").await.pop().unwrap()["message"]
                 .as_str()
                 .unwrap()
                 .to_owned()
         }
     };
-    assert_eq!(refused("koala").await, "That access code isn't right.");
-    assert!(refused("wombat").await.starts_with("The demo is busy"));
+    assert!(refused().await.starts_with("The demo is busy"));
     post(&host, b"hello".to_vec()).await;
     assert_eq!(
         post(&host, REGISTRATION.to_vec()).await.status(),
@@ -351,6 +350,11 @@ async fn the_access_code_guards_uploads_and_guessing_is_limited() {
             request.multipart(form).send().await.unwrap()
         }
     };
+    // An empty box isn't a guess.
+    for _ in 0..11 {
+        let refused = send("", ["1.1.1.1", "2.2.2.2"]).await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    }
     for _ in 0..10 {
         let refused = send("koala", ["1.1.1.1", "2.2.2.2"]).await;
         assert_eq!(refused.status(), StatusCode::FORBIDDEN);
@@ -371,16 +375,34 @@ async fn the_access_code_guards_uploads_and_guessing_is_limited() {
 }
 
 #[tokio::test]
-async fn deleting_a_form_ends_its_call() {
+async fn deleting_a_form_ends_its_calls() {
     let host = start(|_| {}).await;
     let (url, _) = upload(&host, REGISTRATION).await;
-    let mut talk = Talk::start(&url, "").await;
+    let mut talk = Talk::start(&url).await;
     talk.until("turn_complete").await;
+    let (waiting, _) = connect_async(format!("ws://{url}/voice")).await.unwrap();
     Client::new()
         .delete(format!("http://{url}"))
         .send()
         .await
         .unwrap();
+    let last = talk.until("ended").await;
+    assert!(last[0]["message"].as_str().unwrap().contains("deleted"));
+    // A second connection, opened before the form went, can't carry on either.
+    let mut waiting = Talk(waiting);
+    waiting.send(json!({ "type": "start" })).await;
+    let last = waiting.until("ended").await;
+    assert!(last.iter().any(|m| m["type"] == "error"), "{last:?}");
+}
+
+#[tokio::test]
+async fn an_expired_form_ends_its_call() {
+    let (host, app) = start_app(|c| c.session_ttl = Duration::from_millis(1500)).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url).await;
+    talk.until("turn_complete").await;
+    tokio::time::sleep(Duration::from_millis(1600)).await;
+    app.sweep();
     let last = talk.until("ended").await;
     assert!(last[0]["message"].as_str().unwrap().contains("deleted"));
 }
@@ -389,7 +411,7 @@ async fn deleting_a_form_ends_its_call() {
 async fn the_page_is_told_which_question_is_being_asked() {
     let host = start(|_| {}).await;
     let (url, _) = upload(&host, REGISTRATION).await;
-    let mut talk = Talk::start(&url, "").await;
+    let mut talk = Talk::start(&url).await;
     talk.until("turn_complete").await;
     talk.say("Jane Citizen").await;
     let mut last = Vec::new();

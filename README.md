@@ -31,7 +31,7 @@ cargo run --bin formtalk
 
 Open http://127.0.0.1:8080. Without keys it runs in **practice mode**: a scripted helper stands in for the voice agent, and you type your answers.
 
-For real voice, copy `.env.example` to `.env` and add a Gemini API key. For scanned forms, add an Azure AI Document Intelligence endpoint and key. The free tiers are enough for trying it out: Gemini Live allows 20 requests a day, and Document Intelligence reads the first two pages of each form. Google may use free-tier content to improve its products.
+For real voice, copy `.env.example` to `.env` and add a Gemini API key. For scanned forms, and fillable forms that don't name their boxes, add an Azure AI Document Intelligence endpoint and key. The free tiers are enough for trying it out: Gemini Live allows 20 requests a day, and Document Intelligence reads the first two pages of each form. Google may use free-tier content to improve its products.
 
 ## How it works
 
@@ -48,7 +48,7 @@ flowchart LR
 - **The agent can't save an answer by itself.** It calls `record_answer`, and plain Rust code checks and formats the value. A date in the future or a Medicare number with a wrong check digit comes back with a reason to say aloud.
 - **Fields come from the PDF first.** Fillable forms show their questions straight away. Document Intelligence and a text model then improve labels and wording, but they can't change what the PDF says about lists, tick boxes or required fields.
 - **Questions about the form are answered from its own notes,** with the page number.
-- **An access code can guard uploads and calls,** because both use paid services.
+- **An access code can guard the demo.** It's needed to upload a form, and only an uploaded form can start a call.
 - **Forms live in memory only,** for up to 30 minutes. Logs contain field names and results, never answers.
 
 | Crate | Job |
@@ -75,6 +75,9 @@ No test uses a real API or needs a key.
 - Letters outside Western European alphabets can't be drawn on the form yet. The app tells you which answers are affected.
 - Signature fields are left blank.
 - If a form restricts editing, the filled copy doesn't keep that restriction.
+- Forms can have up to 10 pages. Many government forms are longer.
+- Some fillable forms don't name their boxes. Without Document Intelligence to read the printed labels, the app warns you and shows the internal names.
+- Dates and phone numbers split over several small boxes are asked one box at a time.
 - Each address can upload 10 forms every ten minutes, and gets 10 wrong access codes in that time. People sharing one address share those limits.
 - On scanned forms, answers are lined up with the labels and tick boxes, because the layout service doesn't report empty boxes. Check the preview before you download.
 - Sessions are in memory, so the app runs as a single copy.

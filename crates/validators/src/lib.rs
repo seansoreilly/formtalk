@@ -7,9 +7,10 @@ mod words;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldType {
+    #[default]
     Text,
     Date,
     Email,
@@ -66,8 +67,18 @@ pub fn validate(kind: FieldType, rules: &Rules, input: &str, today: Date) -> Val
     }
     // Spoken numbers are much longer than what goes on the form, so the limit is for text only.
     let limit = rules.max_length.filter(|_| kind == FieldType::Text);
-    if input.chars().count() > limit.unwrap_or(DEFAULT_MAX_LENGTH) {
-        return Err(Invalid::new("That answer is too long for the form."));
+    let room = limit.unwrap_or(DEFAULT_MAX_LENGTH);
+    // "0412 345 678" fits a ten-character box once the spaces are gone.
+    let digits = input.bytes().all(|b| b.is_ascii_digit() || b == b' ');
+    let input = if digits && input.len() > room {
+        input.replace(' ', "")
+    } else {
+        input
+    };
+    if input.chars().count() > room {
+        return Err(Invalid::new(format!(
+            "The form only has room for {room} characters there."
+        )));
     }
     match kind {
         FieldType::Text => Ok(input),

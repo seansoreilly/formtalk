@@ -152,3 +152,66 @@ fn a_cut_off_file_is_noticed() {
     assert!(!cut_off(&original));
     assert!(cut_off(&original[..original.len() / 2]));
 }
+
+#[test]
+fn labels_from_real_forms_make_sense() {
+    let named = |kind, name, help: &str| {
+        let mut f = field(kind, name);
+        f.set("TU", Object::string_literal(help));
+        f
+    };
+    let ticked = |mut f: Dictionary, state: &str| {
+        let states = dictionary! { state => Object::Null, "Off" => Object::Null };
+        f.set("AP", dictionary! { "N" => states });
+        f
+    };
+    let mut day = named("Tx", "d", "Date of birth day");
+    day.set("MaxLen", 2);
+    let original = pdf(
+        vec![
+            named("Tx", "a", "Enter family name"),
+            ticked(named("Btn", "b", "It is: Select if"), "Prescribed"),
+            ticked(named("Btn", "c", "It is: Select if"), "Over the counter"),
+            ticked(named("Btn", "e", "I agree"), "Yes"),
+            day,
+            field("Tx", "MobileNumber"),
+            named("Tx", "g", "City, state and postcode"),
+            named("Tx", "h", "Address (outside Australia) postcode"),
+        ],
+        |_, _| {},
+    );
+    let form = read(&open(&original, 10).unwrap());
+    assert_eq!(
+        labels(&form),
+        [
+            "family name",
+            "It is: Prescribed",
+            "It is: Over the counter",
+            "I agree",
+            "Date of birth day",
+            "MobileNumber",
+            "City, state and postcode",
+            "Address (outside Australia) postcode",
+        ]
+    );
+    let kinds: Vec<_> = form.fields.iter().map(|f| f.kind).collect();
+    assert_eq!(
+        kinds[4..],
+        [
+            FieldType::Text,
+            FieldType::Phone,
+            FieldType::Text,
+            FieldType::Text,
+        ]
+    );
+}
+
+#[test]
+fn internal_names_are_noticed_and_never_become_headings() {
+    let long = |leaf: &str| field("Tx", &format!("Top[0].Page1[0].{leaf}"));
+    let original = pdf(vec![long("f1_01[0]"), long("f1_02[0]")], |_, _| {});
+    let form = read(&open(&original, 10).unwrap());
+    assert!(formschema::unlabelled(&form));
+    assert_eq!(form.sections.len(), 1);
+    assert_eq!(form.sections[0].title, "General");
+}

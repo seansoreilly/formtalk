@@ -65,6 +65,12 @@ interface EditorProps {
 function Editor({ field, onSave }: EditorProps): ReactElement {
   const [value, setValue] = useState(field.value ?? "");
   const [error, setError] = useState("");
+  // The agent can change an answer while this is open. Keep anything typed but not saved.
+  const [seen, setSeen] = useState(field.value);
+  if (seen !== field.value) {
+    setSeen(field.value);
+    if (value === (seen ?? "")) setValue(field.value ?? "");
+  }
   const id = `edit-${field.id}`;
   const missing = field.required && !field.value;
   const options = field.options ?? (field.type === "yes_no" ? ["Yes", "No"] : null);

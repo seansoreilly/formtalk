@@ -4,11 +4,7 @@ import { Call } from "./call";
 import { addCaption, endTurn, type Line } from "./captions";
 import { Fields } from "./Fields";
 import { PageView } from "./PageView";
-
-/** Lets a reload pick up the same form. Only the form's id is kept, and only in this tab. */
-const SAVED = "formtalk-form";
-
-const CODE = "formtalk-code";
+import { recall, remember } from "./storage";
 
 const messageOf = (e: unknown): string =>
   e instanceof Error ? e.message : "Something went wrong. Try again.";
@@ -16,21 +12,32 @@ const messageOf = (e: unknown): string =>
 export function App(): ReactElement {
   const [settings, setSettings] = useState<api.Settings | null>(null);
   const [view, setView] = useState<api.FormView | null>(null);
-  const [code, setCode] = useState(() => sessionStorage.getItem(CODE) ?? "");
+  const [code, setCode] = useState(() => recall("formtalk-code") ?? "");
   const [contrast, setContrast] = useState(() => matchMedia("(prefers-contrast: more)").matches);
 
-  useEffect(() => {
-    api.settings().then(setSettings, () => undefined);
-    const saved = sessionStorage.getItem(SAVED);
-    if (!saved) return;
-    api.view(saved).then(setView, (e: unknown) => {
-      if (e instanceof api.Gone) sessionStorage.removeItem(SAVED);
-    });
+  // A reload picks up the same form.
+  const [saved, setSaved] = useState(() => recall("formtalk-form"));
+  const [stuck, setStuck] = useState("");
+
+  const forget = useCallback((): void => {
+    remember("formtalk-form", null);
+    setSaved(null);
+    setStuck("");
   }, []);
+  const restore = useCallback((): void => {
+    if (!saved) return;
+    setStuck("");
+    api.view(saved).then(setView, (e: unknown) => {
+      if (e instanceof api.Gone) forget();
+      else setStuck(messageOf(e));
+    });
+  }, [saved, forget]);
+  useEffect(() => void api.settings().then(setSettings, () => undefined), []);
+  useEffect(restore, [restore]);
 
   const open = (next: api.FormView): void => {
-    sessionStorage.setItem(CODE, code);
-    sessionStorage.setItem(SAVED, next.form.form_id);
+    remember("formtalk-code", code);
+    remember("formtalk-form", next.form.form_id);
     setView(next);
   };
   useEffect(() => {
@@ -56,13 +63,32 @@ export function App(): ReactElement {
           key={view.form.form_id}
           initial={view}
           settings={settings}
-          code={code}
           onLeave={() => {
-            sessionStorage.removeItem(SAVED);
+            forget();
             void api.forget(view.form.form_id);
             setView(null);
           }}
         />
+      ) : saved ? (
+        <main className="start">
+          {stuck ? (
+            <>
+              <p className="notice notice-bad" role="alert">
+                Your form didn't open. {stuck}
+              </p>
+              <div className="buttons">
+                <button type="button" onClick={restore}>
+                  Try again
+                </button>
+                <button type="button" onClick={forget}>
+                  Start another form
+                </button>
+              </div>
+            </>
+          ) : (
+            <p role="status">Opening your form…</p>
+          )}
+        </main>
       ) : (
         <Start settings={settings} code={code} onCode={setCode} onReady={open} />
       )}
@@ -81,8 +107,10 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
+  const locked = busy || (settings?.access_code === true && !code.trim());
 
   const open = async (file: Promise<Blob> | Blob): Promise<void> => {
+    if (locked) return setError("Please enter the access code first.");
     setBusy(true);
     setError("");
     try {
@@ -120,14 +148,14 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
           <p>No form handy?</p>
           <button
             type="button"
-            disabled={busy}
+            disabled={locked}
             onClick={() => void open(api.sample("patient-registration.pdf"))}
           >
             Use the sample patient form
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={locked}
             onClick={() => void open(api.sample("insurance-claim-scanned.pdf"))}
           >
             Use the sample scanned claim
@@ -167,7 +195,7 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
         <input
           type="file"
           accept="application/pdf"
-          disabled={busy}
+          disabled={locked}
           onChange={(e) => {
             const file = e.target.files?.[0];
             // Lets the same file be chosen again after an error.
@@ -188,19 +216,19 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
 interface WorkspaceProps {
   initial: api.FormView;
   settings: api.Settings | null;
-  code: string;
   onLeave: () => void;
 }
 
 type Stage = "talk" | "review" | "done";
 
-function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactElement {
+function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement {
   const [view, setView] = useState(initial);
   const [stage, setStage] = useState<Stage>("talk");
   const [lines, setLines] = useState<Line[]>([]);
   const [call, setCall] = useState<Call | null>(null);
   const [live, setLive] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [noMicrophone, setNoMicrophone] = useState(false);
   const [problem, setProblem] = useState("");
   const [typed, setTyped] = useState("");
   const [finished, setFinished] = useState<string | null>(null);
@@ -212,6 +240,7 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
   const answers = useRef<HTMLHeadingElement>(null);
   const captions = useRef<HTMLDivElement>(null);
   const typing = useRef<HTMLInputElement>(null);
+  const starter = useRef<HTMLButtonElement>(null);
   const { form, reading, notices } = view;
   const id = form.form_id;
 
@@ -231,12 +260,19 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
   // Buttons disappear as the screen changes, so put the keyboard somewhere useful.
   useEffect(() => title.current?.focus(), []);
   useEffect(() => {
-    if (live) (settings?.practice ? typing : captions).current?.focus();
-  }, [live, settings]);
-  const show = (next: Stage): void => {
-    setStage(next);
-    requestAnimationFrame(() => answers.current?.focus());
-  };
+    if (live) (settings?.practice || noMicrophone ? typing : captions).current?.focus();
+  }, [live, settings, noMicrophone]);
+  const reviewing = stage !== "talk";
+  const wasReviewing = useRef(reviewing);
+  useEffect(() => {
+    if (wasReviewing.current === reviewing) return;
+    wasReviewing.current = reviewing;
+    answers.current?.focus();
+  }, [reviewing]);
+  useEffect(() => {
+    // "Stop talking" has just gone. Leave the keyboard alone if it is anywhere else.
+    if (!call && document.activeElement === document.body) starter.current?.focus();
+  }, [call]);
 
   useEffect(() => () => active.current?.end(), []);
   useEffect(() => () => void (finished && URL.revokeObjectURL(finished)), [finished]);
@@ -248,22 +284,30 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
     }));
   }, []);
 
+  const listen = (to: Call): void => {
+    setProblem("");
+    to.startMicrophone().then(
+      () => setNoMicrophone(false),
+      () => {
+        setNoMicrophone(true);
+        setProblem("The microphone isn't available. You can type your answers instead.");
+      },
+    );
+  };
+
   const start = (): void => {
     setProblem("");
     setLines([]);
-    const next = new Call(id, code, {
+    const next = new Call(id, {
       ready: () => {
         setLive(true);
-        if (settings?.practice) return;
-        next.startMicrophone().catch(() => {
-          setMuted(true);
-          setProblem("The microphone isn't available. You can type your answers instead.");
-        });
+        if (!settings?.practice) listen(next);
       },
       caption: (who, text) => setLines((l) => addCaption(l, who, text)),
       turnComplete: () => setLines(endTurn),
       field: update,
-      review: () => show("review"),
+      // Never away from a finished form, or out of a box someone is typing in.
+      review: () => setStage((now) => (now === "talk" ? "review" : now)),
       asking: setAsking,
       error: setProblem,
       ended: (lost) => {
@@ -278,6 +322,7 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
         setCall(null);
         setLive(false);
         setMuted(false);
+        setNoMicrophone(false);
       },
     });
     active.current = next;
@@ -324,6 +369,7 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
         setProblem(`Some letters may show as "?" on the form. Check: ${names.join(", ")}.`);
       }
     } catch (e) {
+      setStage("review");
       failed(e);
     } finally {
       // Long enough to swallow a double click.
@@ -378,7 +424,8 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
           </p>
         )}
 
-        {stage === "talk" && (
+        {/* The call goes on during the review, so people can hear and stop it. */}
+        {(stage === "talk" || call) && (
           <section className="talk" aria-label="Conversation">
             {call ? (
               <>
@@ -404,7 +451,11 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
                   </button>
                 </form>
                 <div className="buttons">
-                  {!settings?.practice && (
+                  {settings?.practice ? null : noMicrophone ? (
+                    <button type="button" onClick={() => listen(call)}>
+                      Try the microphone again
+                    </button>
+                  ) : (
                     <button
                       type="button"
                       aria-pressed={muted}
@@ -431,6 +482,7 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
                 )}
                 <button
                   type="button"
+                  ref={starter}
                   className="primary"
                   disabled={reading || form.fields.length === 0}
                   onClick={start}
@@ -461,7 +513,7 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
                 // The second click of a double click on "Go back to talking" lands here.
                 if (e.detail > 1) return;
                 call?.end();
-                show("review");
+                setStage("review");
               }}
             >
               Check answers
@@ -485,7 +537,7 @@ function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactE
                 type="button"
                 onClick={() => {
                   setFinished(null);
-                  show("talk");
+                  setStage("talk");
                 }}
               >
                 Go back to talking

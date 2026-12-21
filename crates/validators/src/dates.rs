@@ -23,7 +23,7 @@ pub fn validate(rules: &Rules, input: &str, today: Date) -> Validated {
 }
 
 /// Words people put around a date.
-const FILLER: [&str; 21] = [
+const FILLER: [&str; 37] = [
     "the",
     "of",
     "and",
@@ -38,6 +38,11 @@ const FILLER: [&str; 21] = [
     "is",
     "my",
     "birthday",
+    "date",
+    "birth",
+    "dob",
+    "please",
+    "thanks",
     "monday",
     "tuesday",
     "wednesday",
@@ -45,6 +50,17 @@ const FILLER: [&str; 21] = [
     "friday",
     "saturday",
     "sunday",
+    "mon",
+    "tue",
+    "tues",
+    "wed",
+    "weds",
+    "thu",
+    "thur",
+    "thurs",
+    "fri",
+    "sat",
+    "sun",
 ];
 
 fn parse(input: &str, rules: &Rules, today: Date) -> Option<(i8, i8, i16)> {

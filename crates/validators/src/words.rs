@@ -1,4 +1,4 @@
-use crate::{Invalid, Validated, tokens};
+use crate::{Invalid, Validated, digits::digit, tokens};
 
 /// Reads a typed or spoken address. Words are never run together, because
 /// "my email is jane at..." would become part of the address.
@@ -15,28 +15,34 @@ pub fn email(input: &str) -> Validated {
         .map(|w| w.strip_suffix('.').filter(|w| !w.is_empty()).unwrap_or(w))
         .filter(|w| !w.is_empty())
         .collect();
-    let typed: Vec<&str> = words.iter().copied().filter(|w| w.contains('@')).collect();
-    if let [address] = typed[..]
-        && is_address(address)
-    {
-        return Ok(address.to_owned());
-    }
-    for lead in [
+    const LEADS: [&str; 12] = [
         "my email address is",
         "my email is",
         "the email is",
         "email is",
-    ] {
+        "it is",
+        "it's",
+        "its",
+        "sure",
+        "okay",
+        "ok",
+        "yes",
+        "um",
+    ];
+    while let Some(lead) = LEADS.iter().find_map(|lead| {
         let lead: Vec<&str> = lead.split(' ').collect();
-        if words.starts_with(&lead) {
-            words.drain(..lead.len());
-            break;
-        }
+        // "Sure at example dot com" really is an address.
+        let after = words.get(lead.len())?;
+        (words.starts_with(&lead) && !matches!(*after, "at" | "dot" | "@")).then_some(lead.len())
+    }) {
+        words.drain(..lead);
     }
     for tail in [
         "all lowercase",
         "all lower case",
         "lowercase",
+        "that's all",
+        "thats all",
         "thanks",
         "thank you",
         "please",
@@ -59,17 +65,21 @@ pub fn email(input: &str) -> Validated {
             ("underscore", _) => ("_", 1),
             ("dash" | "hyphen", _) => ("-", 1),
             ("plus", _) => ("+", 1),
+            // "Jane one two" is jane12. A number word on its own could be a name.
+            (word, _) if joined.ends_with(|c: char| c.is_ascii_alphanumeric()) => {
+                (digit(word).unwrap_or(word), 1)
+            }
             (word, _) => (word, 1),
         };
         i += used;
-        let symbol = part.chars().all(|c| "@._-+".contains(c));
+        let is_symbol = |c: char| "@._-+".contains(c);
         // Single letters and numbers are spelling. Two whole words in a row are not.
         let spelled = part.chars().count() == 1 || part.bytes().all(|b| b.is_ascii_digit());
-        if after_word && !symbol && !spelled {
+        if after_word && !part.starts_with(is_symbol) && !spelled {
             return Err(bad());
         }
         joined.push_str(part);
-        after_word = !symbol && !spelled;
+        after_word = !part.ends_with(is_symbol) && !spelled;
     }
     if is_address(&joined) {
         Ok(joined)
@@ -157,7 +167,7 @@ pub fn state(input: &str) -> Validated {
         .ok_or_else(|| Invalid::new("I need an Australian state or territory."))
 }
 
-fn state_code(input: &str) -> Option<&'static str> {
+pub fn state_code(input: &str) -> Option<&'static str> {
     let code = match tokens(input).join(" ").as_str() {
         "nsw" | "n s w" | "new south wales" => "NSW",
         "vic" | "victoria" => "VIC",
@@ -183,29 +193,56 @@ fn state_in(input: &str) -> Option<&'static str> {
     })
 }
 
+/// The words of an answer with a space at each end, so phrases can be found whole.
+fn spaced(input: &str) -> String {
+    let plain = input.replace(['\'', '\u{2019}'], "");
+    format!(" {} ", tokens(&plain).join(" "))
+}
+
+fn any(said: &str, phrases: &[&str]) -> bool {
+    phrases.iter().any(|p| said.contains(&format!(" {p} ")))
+}
+
+fn unsure(said: &str) -> bool {
+    any(
+        said,
+        &[
+            "not sure",
+            "unsure",
+            "dont know",
+            "do not know",
+            "not certain",
+            "no idea",
+            "no clue",
+            "dunno",
+        ],
+    )
+}
+
 pub fn yes_no(input: &str) -> Validated {
     let unclear = || Invalid::new("I need a yes or a no for that one.");
-    let plain = input.replace(['\'', '\u{2019}'], "");
-    let mut said = format!(" {} ", tokens(&plain).join(" "));
+    let mut said = spaced(input);
+    // Whether "I have no worries" means yes depends on the question.
+    if unsure(&said)
+        || any(
+            &said,
+            &[
+                "maybe",
+                "dont mind",
+                "do not mind",
+                "have no worries",
+                "have no problems",
+                "no doubt",
+                "say no",
+            ],
+        )
+    {
+        return Err(unclear());
+    }
     for polite in ["no problem", "no worries"] {
         said = said.replace(&format!(" {polite} "), " ");
     }
-    let has = |phrase: &str| said.contains(&format!(" {phrase} "));
-    let any = |phrases: &[&str]| phrases.iter().any(|p| has(p));
-    if any(&[
-        "not sure",
-        "unsure",
-        "dont know",
-        "do not know",
-        "not certain",
-        "no idea",
-        "no clue",
-        "maybe",
-        "dont mind",
-        "do not mind",
-    ]) {
-        return Err(unclear());
-    }
+    let any = |phrases: &[&str]| any(&said, phrases);
     let mut no = any(&["no", "nope", "nah", "n", "false", "never", "negative"]);
     let negated = any(&["not"]) || said.split(' ').any(is_contraction);
     // "I don't" is a no. "I don't have the card here" is not an answer.
@@ -236,6 +273,22 @@ pub fn yes_no(input: &str) -> Validated {
             "i am",
             "thats right",
         ]));
+    // Trouble with the conversation, or not wanting to say, isn't a no.
+    if !yes
+        && any(&[
+            "understand",
+            "catch",
+            "hear",
+            "recall",
+            "remember",
+            "repeat",
+            "cant say",
+            "not to say",
+            "rather not",
+        ])
+    {
+        return Err(unclear());
+    }
     no |= negated && short && !yes;
     match (yes, no || negated) {
         (true, false) => Ok("Yes".into()),
@@ -253,25 +306,46 @@ fn is_contraction(word: &str) -> bool {
 }
 
 pub fn choice(options: &[String], input: &str) -> Validated {
+    let refuse = || {
+        Err(Invalid::new(format!(
+            "Please choose one of these: {}.",
+            options.join(", ")
+        )))
+    };
     let said = tokens(input);
     let phrase = said.join(" ");
     let normal = |o: &String| tokens(o).join(" ");
     if let Some(o) = options.iter().find(|o| normal(o) == phrase) {
         return Ok(o.clone());
     }
-    // A plain yes or no question, whatever words are used for the answer.
-    if options.len() == 2
-        && let Ok(answer) = yes_no(input)
-        && ["yes", "no"]
-            .iter()
-            .all(|w| options.iter().any(|o| normal(o) == *w))
+    // "In active" and "un employed" are how speech arrives for words that reverse the meaning.
+    let run_on = said.concat();
+    // "I'm mobile" is not "immobile", and without the apostrophe there is no telling.
+    let contracted = input.contains(['\'', '\u{2019}']);
+    if !contracted
+        && said.first().is_none_or(|w| w != "im")
+        && let Some(o) = only(options, |o| tokens(o).concat() == run_on)
     {
-        let answer = answer.to_lowercase();
-        return options
-            .iter()
-            .find(|o| normal(o) == answer)
-            .cloned()
-            .ok_or_else(|| Invalid::new("I need a yes or a no for that one."));
+        return Ok(o.clone());
+    }
+    let starts = |o: &String, words: &[&str]| {
+        tokens(o)
+            .first()
+            .is_some_and(|first| words.contains(&first.as_str()))
+    };
+    // A yes or no question, whatever words are used for the answer.
+    if let Some(yes) = only(options, |o| starts(o, &["yes", "y"]))
+        && let Some(no) = only(options, |o| starts(o, &["no", "n"]))
+    {
+        if let Ok(answer) = yes_no(input) {
+            return Ok(if answer == "Yes" { yes } else { no }.clone());
+        }
+        if unsure(&spaced(input))
+            && !starts(&phrase, &["yes", "yeah"])
+            && let Some(o) = only(options, |o| unsure(&spaced(o)))
+        {
+            return Ok(o.clone());
+        }
     }
     // Lists often hold "NSW" when people say "New South Wales", or the reverse.
     if let Some(code) = state_in(input)
@@ -279,42 +353,63 @@ pub fn choice(options: &[String], input: &str) -> Validated {
     {
         return Ok(o.clone());
     }
+    // A word that is itself an answer here can't be ignored: "yes no", "one two".
+    let yes_matters = options.iter().any(|o| starts(o, &["yes", "y", "no", "n"]));
+    let ignored = |w: &String| {
+        is_filler(w)
+            && !(yes_matters && matches!(w.as_str(), "yes" | "yeah"))
+            && options.iter().all(|o| normal(o) != *w)
+    };
     // Any other word could change the meaning: "I haven't got a car", "self employed".
-    let first = said.iter().position(|w| !is_filler(w));
-    let contained: Vec<_> = options
+    let contained = |o: &String| {
+        let o = tokens(o);
+        !o.is_empty()
+            && (0..=said.len().saturating_sub(o.len())).any(|at| {
+                said[at..].starts_with(&o)
+                    && said[..at].iter().chain(&said[at + o.len()..]).all(ignored)
+            })
+    };
+    if let Some(found) = only(options, contained) {
+        // "Ill legal" is nearly "illegal", so don't settle for "legal".
+        let doubtful = options.iter().any(|o| {
+            let o = tokens(o).concat();
+            let slip = o.len() != run_on.len() && distance(&o, &run_on) <= 1;
+            o.len() >= 6 && o != tokens(found).concat() && (slip || (o == run_on && !contracted))
+        });
+        return if doubtful {
+            refuse()
+        } else {
+            Ok(found.clone())
+        };
+    }
+    if options.iter().any(contained) || said.iter().all(|w| is_filler(w)) {
+        return refuse();
+    }
+    // Forgives a slip in spelling, but never in a number.
+    let numbers = |words: Vec<String>| {
+        words
+            .into_iter()
+            .filter(|w| w.contains(|c: char| c.is_ascii_digit()))
+            .collect::<Vec<_>>()
+    };
+    let mut near: Vec<_> = options
         .iter()
-        .filter(|o| {
-            let o = tokens(o);
-            !o.is_empty()
-                && (0..=said.len().saturating_sub(o.len())).any(|at| {
-                    said[at..].starts_with(&o)
-                        && said[..at]
-                            .iter()
-                            .chain(&said[at + o.len()..])
-                            .all(|w| is_filler(w))
-                })
-        })
+        .filter(|o| numbers(tokens(o)) == numbers(said.clone()))
+        .map(|o| (distance(&normal(o), &phrase), o))
+        .filter(|(d, o)| *d * 5 <= normal(o).chars().count())
         .collect();
-    if let [only] = contained[..] {
-        return Ok(only.clone());
+    near.sort_by_key(|(d, _)| *d);
+    match near[..] {
+        [(_, only)] => Ok(only.clone()),
+        [(a, best), (b, _), ..] if a < b => Ok(best.clone()),
+        _ => refuse(),
     }
-    if contained.is_empty() && first.is_some() {
-        let mut near: Vec<_> = options
-            .iter()
-            .map(|o| (distance(&normal(o), &phrase), o))
-            .filter(|(d, o)| *d * 5 <= normal(o).chars().count())
-            .collect();
-        near.sort_by_key(|(d, _)| *d);
-        match near[..] {
-            [(_, only)] => return Ok(only.clone()),
-            [(a, best), (b, _), ..] if a < b => return Ok(best.clone()),
-            _ => {}
-        }
-    }
-    Err(Invalid::new(format!(
-        "Please choose one of these: {}.",
-        options.join(", ")
-    )))
+}
+
+/// The one option that passes, or nothing if several do.
+fn only(options: &[String], passes: impl Fn(&String) -> bool) -> Option<&String> {
+    let mut found = options.iter().filter(|o| passes(o));
+    found.next().filter(|_| found.next().is_none())
 }
 
 fn distance(a: &str, b: &str) -> usize {

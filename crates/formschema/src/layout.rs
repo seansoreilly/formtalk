@@ -48,14 +48,24 @@ fn place(r: &Region) -> Option<(u32, Display)> {
 }
 
 /// Uses printed labels for fillable fields whose own name says little, such as "Text12".
+/// The label is only an internal name such as "f1_01[0]".
+fn vague(field: &Field) -> bool {
+    let own = field.acroform_name.as_deref().unwrap_or_default();
+    let leaf = own.rsplit('.').next().unwrap_or(own);
+    let (from_name, _) = clean_label(leaf);
+    !leaf.is_empty()
+        && field.label == from_name
+        && (leaf.chars().any(|c| c.is_ascii_digit()) || leaf.len() < 3)
+}
+
+/// Whether most questions have no wording a person would understand.
+pub fn unlabelled(form: &Form) -> bool {
+    form.fields.iter().filter(|f| vague(f)).count() * 2 > form.fields.len()
+}
+
 fn relabel(form: &mut Form, doc: &Document, seen: &Analysis) {
     for field in &mut form.fields {
-        let own = field.acroform_name.as_deref().unwrap_or_default();
-        let leaf = own.rsplit('.').next().unwrap_or(own);
-        let (from_name, _) = clean_label(leaf);
-        let vague = field.label == from_name
-            && (leaf.chars().any(|c| c.is_ascii_digit()) || leaf.len() < 3);
-        if !vague {
+        if !vague(field) {
             continue;
         }
         let Some(space) = page_box(doc, field.page) else {

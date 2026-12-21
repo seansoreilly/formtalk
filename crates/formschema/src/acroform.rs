@@ -6,8 +6,8 @@ use lopdf::{Dictionary, Document, Object, ObjectId, decode_text_string};
 use uuid::Uuid;
 
 use crate::{
-    Field, FieldType, Form, Rect, Section, Source, Status, TickBox, clean_label, geometry, infer,
-    question, slug, unique_id,
+    Field, FieldType, Form, Rect, Section, Source, Status, TickBox, clean_label, fits, geometry,
+    infer, question, slug, unique_id,
 };
 
 const READ_ONLY: i64 = 1;
@@ -284,6 +284,7 @@ pub fn form(doc: &Document) -> Form {
     });
     for f in found {
         let (group, leaf) = f.name.rsplit_once('.').unwrap_or(("", &f.name));
+        let group = if readable(group) { group } else { "" };
         let section = if group.is_empty() {
             "general".to_owned()
         } else {
@@ -300,8 +301,15 @@ pub fn form(doc: &Document) -> Form {
                 title,
             });
         }
-        let (label, marked) = clean_label(f.tooltip.as_deref().unwrap_or(leaf));
+        let (label, marked) = clean_label(f.tooltip.as_deref().map_or(leaf, instruction));
+        let label = match &f.options[..] {
+            [(_, choice)] if f.kind == Kind::Button => with_choice(label, choice),
+            _ => label,
+        };
         let (mut kind, mut validation) = infer(&label);
+        if f.max_len.is_some_and(|room| !fits(kind, room)) {
+            (kind, validation) = Default::default();
+        }
         let mut options = None;
         // Where each option's tick goes, so the preview can show it.
         let boxes = if f.kind == Kind::Button && f.options.len() > 1 {
@@ -358,6 +366,47 @@ pub fn form(doc: &Document) -> Form {
         });
     }
     out
+}
+
+/// Form designers' containers, such as "TopmostSubform[0].Page1[0]", mean nothing to people.
+fn readable(group: &str) -> bool {
+    !group.contains('[')
+        && group
+            .split(|c: char| !c.is_alphabetic())
+            .any(|w| w.len() > 2)
+}
+
+/// Help text written for the mouse: "Enter family name", "My title is: Select if".
+fn instruction(tooltip: &str) -> &str {
+    let mut text = tooltip.trim();
+    for lead in ["please enter ", "enter "] {
+        if let Some(start) = text.get(..lead.len())
+            && start.eq_ignore_ascii_case(lead)
+        {
+            text = &text[lead.len()..];
+        }
+    }
+    let end = text.len().saturating_sub("select if".len());
+    match text.get(end..) {
+        Some(tail) if end > 0 && tail.eq_ignore_ascii_case("select if") => &text[..end],
+        _ => text,
+    }
+}
+
+/// Several tick boxes can share one label, and differ only in what ticking them means.
+fn with_choice(label: String, choice: &str) -> String {
+    let choice = choice.replace('\u{fffd}', "");
+    let choice = choice.trim();
+    let word = choice
+        .trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ')
+        .to_lowercase();
+    let plain = [
+        "yes", "true", "checked", "tick", "ticked", "selected", "choice",
+    ];
+    if word.len() < 3 || plain.contains(&&*word) || label.to_lowercase().contains(&word) {
+        return label;
+    }
+    format!("{label}: {choice}")
 }
 
 fn sentence(name: &str) -> String {

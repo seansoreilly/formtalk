@@ -1,4 +1,21 @@
-use crate::{Invalid, Validated, tokens};
+use crate::{Invalid, Validated, tokens, words::state_code};
+
+/// A single digit as people say it.
+pub fn digit(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "zero" | "oh" | "o" => "0",
+        "one" => "1",
+        "two" => "2",
+        "three" => "3",
+        "four" => "4",
+        "five" => "5",
+        "six" => "6",
+        "seven" => "7",
+        "eight" => "8",
+        "nine" => "9",
+        _ => return None,
+    })
+}
 
 /// Reads digits written or spoken one at a time, including "double" and "triple".
 fn read(input: &str) -> Option<String> {
@@ -8,11 +25,15 @@ fn read(input: &str) -> Option<String> {
         "my", "the", "it", "its", "s", "is", "phone", "mobile", "number", "medicare", "card",
         "postcode", "irn", "plus",
     ];
-    for token in tokens(input)
-        .into_iter()
-        .skip_while(|t| LEAD.contains(&t.as_str()))
+    let mut said = tokens(input);
+    while said
+        .last()
+        .is_some_and(|w| ["please", "thanks", "thank", "you"].contains(&w.as_str()))
     {
-        let digit = match token.as_str() {
+        said.pop();
+    }
+    for token in said.into_iter().skip_while(|t| LEAD.contains(&t.as_str())) {
+        let part = match token.as_str() {
             "double" => {
                 repeat = 2;
                 continue;
@@ -21,23 +42,14 @@ fn read(input: &str) -> Option<String> {
                 repeat = 3;
                 continue;
             }
-            "zero" | "oh" | "o" => "0",
-            "one" => "1",
-            "two" => "2",
-            "three" => "3",
-            "four" => "4",
-            "five" => "5",
-            "six" => "6",
-            "seven" => "7",
-            "eight" => "8",
-            "nine" => "9",
+            t if digit(t).is_some() => digit(t)?,
             t if t.bytes().all(|b| b.is_ascii_digit()) => t,
             _ => return None,
         };
-        if repeat > 1 && digit.len() != 1 {
+        if repeat > 1 && part.len() != 1 {
             return None;
         }
-        out.push_str(&digit.repeat(repeat));
+        out.push_str(&part.repeat(repeat));
         repeat = 1;
     }
     (repeat == 1 && !out.is_empty()).then_some(out)
@@ -74,14 +86,19 @@ pub fn phone(input: &str) -> Validated {
 }
 
 pub fn postcode(input: &str) -> Validated {
+    let mut said = tokens(input);
+    // "NSW 2000" and "Victoria 3000".
+    for n in (1..=3).rev() {
+        if said.len() > n && state_code(&said[..n].join(" ")).is_some() {
+            said.drain(..n);
+        }
+    }
+    let input = said.join(" ");
     // "Two thousand" and "oh eight hundred" are how people say 2000 and 0800.
-    let round = |word: &str, zeros: &str| {
-        let lead = read(input.to_lowercase().strip_suffix(word)?)?;
-        Some(lead + zeros)
-    };
+    let round = |word: &str, zeros: &str| Some(read(input.strip_suffix(word)?)? + zeros);
     round(" thousand", "000")
         .or_else(|| round(" hundred", "00"))
-        .or_else(|| read(input))
+        .or_else(|| read(&input))
         .filter(|d| d.len() == 4 && d.as_str() >= "0200")
         .ok_or_else(|| Invalid::new("A postcode has four digits."))
 }

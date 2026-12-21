@@ -77,8 +77,11 @@ async fn improve(
     let (index, ()) = tokio::join!(guidance, async {
         tokio::time::timeout(PATIENCE, tidy).await.unwrap_or(())
     });
-    if form.fields.is_empty() {
+    if form.fields.is_empty() && seen.is_some() {
         notices.push("I couldn't find any questions to fill in on this form.".into());
+    }
+    if formschema::unlabelled(&form) {
+        notices.push("This form doesn't name its questions, so some may not make sense. Check each one against the form.".into());
     }
     tracing::info!(session = %session.id, fields = form.fields.len(), guidance = index.len(), "form ready");
     *session.guidance.write().await = index;
@@ -95,7 +98,13 @@ async fn analyze(
     pages: usize,
     fillable: bool,
 ) -> Option<Analysis> {
-    let analyzer = app.analyzer.as_ref()?;
+    const NOT_SET_UP: &str = "This form has no fillable fields. Reading it needs Azure Document Intelligence, which isn't set up here.";
+    let Some(analyzer) = &app.analyzer else {
+        if !fillable {
+            notices.push(NOT_SET_UP.into());
+        }
+        return None;
+    };
     if session.original.len() > app.config.di_max_bytes {
         notices.push("This file is too large for me to read its printed labels.".into());
         return None;
@@ -116,17 +125,25 @@ async fn analyze(
             }
             Some(seen)
         }
+        Ok(Err(docintel::Error::NotSetUp)) => {
+            if !fillable {
+                notices.push(NOT_SET_UP.into());
+            }
+            None
+        }
         Ok(Err(error)) => {
             tracing::warn!(%error, "layout analysis failed");
             if !fillable {
-                notices.push("I couldn't read this scanned form. Forms with fillable fields will still work.".into());
+                notices.push(
+                    "I couldn't read this form. Forms with fillable fields will still work.".into(),
+                );
             }
             None
         }
         Err(_) => {
             tracing::warn!("layout analysis was too slow");
             if !fillable {
-                notices.push("Reading this scanned form took too long. Please try again.".into());
+                notices.push("Reading this form took too long. Please try again.".into());
             }
             None
         }

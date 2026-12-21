@@ -9,7 +9,7 @@ use docintel::{Analysis, Analyzer};
 use formschema::{Form, TextModel};
 use live::VoiceAgent;
 use rag::{Embedder, Index};
-use tokio::sync::{Notify, RwLock, Semaphore};
+use tokio::sync::{RwLock, Semaphore, watch};
 use uuid::Uuid;
 
 use crate::config::Config;
@@ -41,8 +41,8 @@ pub struct Session {
     pub progress: Mutex<Progress>,
     pub guidance: RwLock<Index>,
     pub in_call: AtomicBool,
-    /// Ends a call when the form is deleted.
-    pub deleted: Notify,
+    /// Ends any call when the form is deleted.
+    pub deleted: watch::Sender<bool>,
 }
 
 pub struct Progress {
@@ -126,7 +126,7 @@ impl App {
 
     pub fn remove(&self, id: Uuid) {
         if let Some(session) = lock(&self.sessions).remove(&id) {
-            session.deleted.notify_one();
+            session.deleted.send_replace(true);
         }
     }
 
@@ -135,7 +135,7 @@ impl App {
         lock(&self.sessions).retain(|_, s| {
             let keep = s.created.elapsed() < self.config.session_ttl;
             if !keep {
-                s.deleted.notify_one();
+                s.deleted.send_replace(true);
             }
             keep
         });
@@ -158,6 +158,9 @@ impl App {
         let Some(wanted) = &self.config.access_code else {
             return Ok(());
         };
+        if code.trim().is_empty() {
+            return Err("Please enter the access code first.");
+        }
         let mut wrong = lock(&self.wrong_codes);
         if count(&mut wrong, from) >= MAX_WRONG_CODES {
             return Err("Too many wrong access codes. Please try again in ten minutes.");
@@ -194,7 +197,7 @@ impl Analyzer for SampleLayout {
         const FLAT: &[u8] = include_bytes!("../../../samples/insurance-claim-flat.pdf");
         const LAYOUT: &str = include_str!("../../../samples/insurance-claim.layout.synthetic.json");
         if pdf != SCAN && pdf != FLAT {
-            return Err(docintel::Error::Failed("not set up".into()));
+            return Err(docintel::Error::NotSetUp);
         }
         serde_json::from_str(LAYOUT).map_err(|e| docintel::Error::Failed(e.to_string()))
     }

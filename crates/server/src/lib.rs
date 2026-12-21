@@ -273,14 +273,11 @@ async fn filled(State(app): Shared, Path(id): Path<Uuid>) -> Result<Response, Fa
 
 async fn call(
     State(app): Shared,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path(id): Path<Uuid>,
-    headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<Response, Failure> {
     let session = find(&app, id)?;
-    let from = caller(&app, &headers, peer);
     Ok(ws
         .max_message_size(256 * 1024)
-        .on_upgrade(move |socket| voice::handle(socket, app, session, from)))
+        .on_upgrade(move |socket| voice::handle(socket, app, session)))
 }

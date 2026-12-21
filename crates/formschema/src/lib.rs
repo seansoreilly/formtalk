@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 pub use validators::{FieldType, Rules};
 
-pub use layout::merge;
+pub use layout::{merge, unlabelled};
 pub use tidy::{Gemini, TextModel, tidy};
 
 /// Limits how far a small upload can expand in memory.
@@ -129,17 +129,44 @@ pub fn page_text(doc: &Document) -> Vec<(u32, String)> {
 
 /// Guesses a type from a label. The text model may refine it later.
 fn infer(label: &str) -> (FieldType, Rules) {
-    let lower = label.to_lowercase();
+    // Field names often run together, as in "MobileNumber" and "Email1".
+    let mut spread = String::new();
+    let mut last = ' ';
+    for c in label.chars() {
+        if last.is_lowercase() && c.is_uppercase() {
+            spread.push(' ');
+        }
+        spread.push(c);
+        last = c;
+    }
+    let lower = format!("{label} {spread}").to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).collect();
     let has = |w: &str| words.contains(&w);
-    let kind = if has("irn") || (has("medicare") && has("reference")) {
+    let numbered = |w: &str| {
+        words
+            .iter()
+            .any(|x| x.trim_end_matches(|c: char| c.is_ascii_digit()) == w)
+    };
+    // "City, state and postcode" is one box for several things.
+    let place = [
+        has("city") || has("suburb") || has("town"),
+        has("state"),
+        has("postcode") || has("zip"),
+    ];
+    // Our phone, state and postcode checks are for Australian answers.
+    let abroad = has("overseas") || lower.contains("outside australia");
+    let kind = if abroad && !numbered("email") && !has("date") {
+        FieldType::Text
+    } else if has("irn") || (has("medicare") && has("reference")) {
         FieldType::MedicareIrn
     } else if has("medicare") {
         FieldType::Medicare
-    } else if has("email") || lower.contains("e-mail") {
+    } else if numbered("email") || lower.contains("e-mail") {
         FieldType::Email
-    } else if has("phone") || has("mobile") || has("telephone") {
+    } else if numbered("phone") || numbered("mobile") || numbered("telephone") {
         FieldType::Phone
+    } else if place.into_iter().filter(|p| *p).count() > 1 {
+        FieldType::Text
     } else if has("postcode") {
         FieldType::Postcode
     } else if has("date") || has("dob") || has("birth") {
@@ -150,6 +177,19 @@ fn infer(label: &str) -> (FieldType, Rules) {
         FieldType::Text
     };
     (kind, rules_for(kind, label))
+}
+
+/// Whether a box is big enough for a whole answer. Some forms split dates and
+/// phone numbers over several small boxes.
+fn fits(kind: FieldType, room: usize) -> bool {
+    room >= match kind {
+        FieldType::Medicare => 10,
+        FieldType::Date | FieldType::Phone => 8,
+        FieldType::Email => 6,
+        FieldType::Postcode => 4,
+        FieldType::State => 3,
+        _ => 0,
+    }
 }
 
 fn rules_for(kind: FieldType, label: &str) -> Rules {

@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { recall } from "./storage";
 
 interface Props {
   children: ReactNode;
@@ -17,10 +18,11 @@ export class Safety extends Component<Props, { broken: boolean }> {
     return (
       <main className="start">
         <p className="notice notice-bad" role="alert">
-          Something went wrong on this page. Your answers are still saved.
+          Something went wrong on this page.{" "}
+          {recall("formtalk-form") && "Your answers are still saved."}
         </p>
         <button type="button" onClick={() => location.reload()}>
-          Reload and carry on
+          Reload
         </button>
       </main>
     );

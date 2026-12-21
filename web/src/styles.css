@@ -87,6 +87,15 @@ button {
   cursor: pointer;
 }
 
+button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--paper);
+}
+
+button[aria-pressed="true"]::before {
+  content: "✓ " / "";
+}
+
 button:disabled {
   border-color: var(--line);
   color: var(--soft);
@@ -294,7 +303,6 @@ header {
   position: absolute;
   display: flex;
   align-items: center;
-  scroll-margin: 6rem;
   padding: 0 0.4cqw;
   color: var(--pen);
   font-size: 1.95cqw;
@@ -512,5 +520,11 @@ header {
 @media (prefers-reduced-motion: reduce) {
   .mark span {
     animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .field[aria-current="step"] {
+    outline: 3px solid Highlight;
   }
 }

@@ -121,7 +121,15 @@ interface MarkProps {
 function Mark({ field, current, place }: MarkProps): ReactElement {
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (current) element.current?.scrollIntoView({ block: "nearest" });
+    const mark = element.current?.getBoundingClientRect();
+    const paper = element.current?.closest(".paper");
+    if (!current || !mark || !paper) return;
+    // Scrolls the form only. On phones it isn't a scroll box, and the question must stay in view.
+    const view = paper.getBoundingClientRect();
+    const margin = 96;
+    if (mark.top < view.top + margin) paper.scrollTop += mark.top - view.top - margin;
+    else if (mark.bottom > view.bottom - margin)
+      paper.scrollTop += mark.bottom - view.bottom + margin;
   }, [current]);
 
   const ticked = field.boxes?.find((box) => box.option === field.value);

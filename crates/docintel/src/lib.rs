@@ -14,6 +14,8 @@ const TIMEOUT: Duration = Duration::from_secs(90);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Document Intelligence is not set up")]
+    NotSetUp,
     #[error("Document Intelligence request failed: {0}")]
     Http(#[from] reqwest::Error),
     #[error("Document Intelligence returned status {0}")]

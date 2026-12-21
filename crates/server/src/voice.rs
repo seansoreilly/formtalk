@@ -1,7 +1,6 @@
 //! Joins a browser to a voice session and runs the tools in between.
 
 use std::{
-    net::IpAddr,
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
@@ -21,13 +20,8 @@ const MAX_RECONNECTS: u32 = 5;
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum FromBrowser {
-    Start {
-        #[serde(default)]
-        code: String,
-    },
-    Text {
-        text: String,
-    },
+    Start,
+    Text { text: String },
     MicOff,
 }
 
@@ -40,8 +34,8 @@ impl Drop for InCall {
     }
 }
 
-pub async fn handle(mut socket: WebSocket, app: Arc<App>, session: Arc<Session>, from: IpAddr) {
-    let reason = match talk(&mut socket, &app, &session, from).await {
+pub async fn handle(mut socket: WebSocket, app: Arc<App>, session: Arc<Session>) {
+    let reason = match talk(&mut socket, &app, &session).await {
         Ok(reason) => reason,
         Err(message) => {
             let _ = send(&mut socket, json!({ "type": "error", "message": message })).await;
@@ -60,13 +54,13 @@ async fn send(socket: &mut WebSocket, value: Value) -> Result<(), ()> {
         .map_err(drop)
 }
 
-async fn started(socket: &mut WebSocket) -> Option<String> {
+async fn started(socket: &mut WebSocket) -> Option<()> {
     let first = tokio::time::timeout(Duration::from_secs(10), socket.recv())
         .await
         .ok()??
         .ok()?;
     match serde_json::from_str(first.to_text().ok()?).ok()? {
-        FromBrowser::Start { code } => Some(code),
+        FromBrowser::Start => Some(()),
         _ => None,
     }
 }
@@ -75,12 +69,11 @@ async fn talk(
     socket: &mut WebSocket,
     app: &App,
     session: &Arc<Session>,
-    from: IpAddr,
 ) -> Result<&'static str, &'static str> {
-    let code = started(socket)
+    // No access code here: a form only exists once its owner has given the code.
+    started(socket)
         .await
         .ok_or("The call didn't start properly. Please try again.")?;
-    app.check_code(from, &code)?;
     let (reading, empty) = {
         let progress = lock(&session.progress);
         (progress.reading, progress.form.fields.is_empty())
@@ -116,6 +109,7 @@ async fn talk(
         return Ok("browser left");
     }
 
+    let mut deleted = session.deleted.subscribe();
     let deadline = tokio::time::sleep(app.config.max_voice_time);
     tokio::pin!(deadline);
     let mut handle: Option<String> = None;
@@ -123,7 +117,7 @@ async fn talk(
     loop {
         let event = tokio::select! {
             () = &mut deadline => return Ok("time limit"),
-            () = session.deleted.notified() => {
+            () = async { drop(deleted.wait_for(|gone| *gone).await) } => {
                 return Err("This form has been deleted. Please upload it again.");
             }
             message = socket.recv() => {

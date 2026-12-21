@@ -437,3 +437,132 @@ fn spoken_numbers() {
         &["Australia", "not Victoria"],
     );
 }
+
+#[test]
+fn round_two() {
+    let list = |options: &[&str]| Rules {
+        options: options.iter().map(|o| (*o).to_owned()).collect(),
+        ..Rules::default()
+    };
+    let any = Rules::default();
+    table(
+        T::Email,
+        &any,
+        &[
+            ("jane dot smith@gmail.com", "jane.smith@gmail.com"),
+            ("jane plus tag@gmail.com", "jane+tag@gmail.com"),
+            ("it's jane at gmail dot com", "jane@gmail.com"),
+            ("sure, it's jane at gmail dot com", "jane@gmail.com"),
+            ("jane one two at gmail dot com", "jane12@gmail.com"),
+            ("one at example dot com", "one@example.com"),
+            ("sure at example dot com", "sure@example.com"),
+        ],
+        &["jane smith@gmail.com"],
+    );
+    for (options, good, bad) in [
+        (
+            &["1 to 5 years", "6 to 10 years", "Over 10 years"][..],
+            &[("1 too 5 years", "1 to 5 years")][..],
+            &["11 to 15 years"][..],
+        ),
+        (
+            &["Visa 189", "Visa 190", "Visa 491"],
+            &[("viza 189", "Visa 189")],
+            &["visa 489"],
+        ),
+        (
+            &["Active", "Inactive"],
+            &[("in active", "Inactive"), ("I'm active", "Active")],
+            &[],
+        ),
+        (
+            &["Mobile", "Immobile"],
+            &[("I'm mobile", "Mobile"), ("immobile", "Immobile")],
+            &["im mobile"],
+        ),
+        (
+            &["Legal", "Illegal"],
+            &[("it is legal", "Legal")],
+            &["ill legal"],
+        ),
+        (
+            &["One", "Two", "Three"],
+            &[("that one", "One")],
+            &["one two"],
+        ),
+        (
+            &["Yes", "No", "Unsure"],
+            &[
+                ("yep", "Yes"),
+                ("nope", "No"),
+                ("not sure", "Unsure"),
+                ("I don't know", "Unsure"),
+            ],
+            &["yes no", "no yes", "maybe"],
+        ),
+        (
+            &["Yes please", "No thanks"],
+            &[("yes", "Yes please"), ("no", "No thanks")],
+            &["yes no"],
+        ),
+        (
+            &["Yes", "No", "Prefer not to say"],
+            &[("I prefer not to say", "Prefer not to say")],
+            &[],
+        ),
+        (&["Yes, daily", "Yes, weekly", "No"], &[], &["yes"]),
+    ] {
+        table(T::Choice, &list(options), good, bad);
+    }
+    table(
+        T::YesNo,
+        &any,
+        &[
+            ("I have no problem with that", "Yes"),
+            ("yes, I understand", "Yes"),
+        ],
+        &[
+            "I didn't catch that",
+            "I don't understand",
+            "can't remember",
+            "prefer not to say",
+            "no can you repeat that",
+            "I have no worries",
+        ],
+    );
+    table(
+        T::Date,
+        &any,
+        &[
+            (
+                "my date of birth is the first of January 1999",
+                "01/01/1999",
+            ),
+            ("DOB 1 Jan 1999 thanks", "01/01/1999"),
+            ("Sat 3 May 2025", "03/05/2025"),
+        ],
+        &[],
+    );
+    table(
+        T::Phone,
+        &any,
+        &[("0412 345 678 thanks", "0412 345 678")],
+        &[],
+    );
+    table(
+        T::Postcode,
+        &any,
+        &[("NSW 2000", "2000"), ("two thousand.", "2000")],
+        &["Sydney"],
+    );
+    let small = Rules {
+        max_length: Some(10),
+        ..Rules::default()
+    };
+    table(
+        T::Text,
+        &small,
+        &[("0412 345 678", "0412345678")],
+        &["0412 345 6789", "much too long"],
+    );
+}
