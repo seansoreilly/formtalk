@@ -40,6 +40,9 @@ export interface Settings {
   max_pages: number;
 }
 
+/** Required and not answered yet. Left blank on purpose doesn't count. */
+export const isNeeded = (f: Field): boolean => f.required && !f.value && f.status !== "skipped";
+
 /** The form has expired or been deleted. */
 export class Gone extends Error {}
 

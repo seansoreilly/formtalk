@@ -67,6 +67,11 @@ pub fn phone(input: &str) -> Validated {
         )
     };
     let mut d = read(input).ok_or_else(bad)?;
+    let heard = |count: usize| {
+        Invalid::new(format!(
+            "I heard {count} digits. An Australian number has 10, with the area code for a landline. For a number overseas, start with plus and the country code."
+        ))
+    };
     // Overseas forms: +61, 0061, and +61 (0).
     let local = d.strip_prefix("0061").or_else(|| d.strip_prefix("61"));
     if let Some(rest) = local.map(|r| r.strip_prefix('0').unwrap_or(r))
@@ -77,8 +82,17 @@ pub fn phone(input: &str) -> Validated {
     if d.len() == 6 && d.starts_with("13") {
         return Ok(format!("{} {} {}", &d[..2], &d[2..4], &d[4..]));
     }
+    // Overseas numbers are kept as said, after the country code's plus.
+    let abroad = input.trim_start().starts_with('+') || d.starts_with("00");
+    if abroad && d.len() != 10 {
+        let digits = d.trim_start_matches("00");
+        return match digits.len() {
+            8..=15 => Ok(format!("+{digits}")),
+            n => Err(heard(n)),
+        };
+    }
     if d.len() != 10 {
-        return Err(bad());
+        return Err(heard(d.len()));
     }
     if d.starts_with("1300") || d.starts_with("1800") {
         return Ok(format!("{} {} {}", &d[..4], &d[4..7], &d[7..]));

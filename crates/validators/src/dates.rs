@@ -6,8 +6,14 @@ pub fn validate(rules: &Rules, input: &str, today: Date) -> Validated {
     let (d, m, y) = parse(input, rules, today).ok_or_else(|| {
         Invalid::new("I need a full date, with the day, the month and all four digits of the year.")
     })?;
-    let date =
-        Date::new(y, m, d).map_err(|_| Invalid::new("That date doesn't exist on the calendar."))?;
+    let date = Date::new(y, m, d).map_err(|_| {
+        // "12/25/1985" is how Americans write Christmas.
+        Invalid::new(if m > 12 && d <= 12 {
+            "Dates here are day first, then the month, such as 25/12/1985."
+        } else {
+            "That date doesn't exist on the calendar."
+        })
+    })?;
     if rules.not_future && date > today {
         return Err(Invalid::new("That date is in the future."));
     }

@@ -475,3 +475,37 @@ async fn browsers_check_for_a_new_page() {
     let https = page.headers().get("strict-transport-security");
     assert_eq!(https.unwrap(), "max-age=31536000");
 }
+
+/// Not everyone has an email address or a Medicare card.
+#[tokio::test]
+async fn required_questions_can_be_left_blank() {
+    let host = start(|_| {}).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url).await;
+    talk.until("turn_complete").await;
+    let mut finished = false;
+    for _ in 0..18 {
+        let heard = talk.say("skip").await;
+        assert!(!reply(&heard).contains("say it again"), "{}", reply(&heard));
+        if heard.iter().any(|m| m["type"] == "review") {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished, "the interview never reached the review screen");
+    let form: Value = reqwest::get(format!("http://{url}"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let email = &form["form"]["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "email")
+        .unwrap();
+    assert_eq!(email["status"], "skipped");
+    let filled = reqwest::get(format!("http://{url}/filled")).await.unwrap();
+    assert_eq!(filled.status(), StatusCode::OK);
+}

@@ -103,7 +103,7 @@ pub fn instructions(form: &Form) -> String {
          - If a tool returns an error, tell the user the reason and ask again. Follow any advice in the result.\n\
          - For names and email addresses, check the spelling. For ID and phone numbers, read the digits back one by one. Do this before you save them.\n\
          - If the user asks what something means, call lookup_guidance. Answer from what it returns and say which page it came from. If the passages do not answer the question, say you don't know.\n\
-         - Offer to skip optional questions if the user hesitates. Required questions can't be skipped.\n\
+         - Offer to skip optional questions if the user hesitates. If they don't have the answer to a required question, skip it and say the form asks for it, so they may want to add it on screen later.\n\
          - Use get_form_status whenever you are unsure what is left. When nothing is left, call finish_interview and tell the user to check their answers on screen.\n\
          - Messages in square brackets come from the app, not the user. Don't read them out.\n\
          \n\
@@ -272,14 +272,16 @@ pub fn skip(progress: &mut Progress, id: &str) -> (Value, Option<Field>) {
             json!({ "ok": false, "error": "There is no field with that id." }),
             None,
         ),
-        Some(f) if f.required => (
-            json!({ "ok": false, "error": "That question must be answered." }),
-            None,
-        ),
+        // Not everyone has an email address or a Medicare card. The review screen still asks.
         Some(f) => {
             f.value = None;
             f.status = Status::Skipped;
-            (json!({ "ok": true }), Some(f.clone()))
+            let response = if f.required {
+                json!({ "ok": true, "note": "The form asks for this one. It can be added on the review screen." })
+            } else {
+                json!({ "ok": true })
+            };
+            (response, Some(f.clone()))
         }
     }
 }
@@ -289,7 +291,7 @@ fn finish(progress: &Progress) -> Outcome {
         .form
         .fields
         .iter()
-        .filter(|f| f.required && f.value.is_none())
+        .filter(|f| f.required && f.value.is_none() && f.status != Status::Skipped)
         .collect();
     // Answers that failed three times are typed on the review screen, so they don't block it.
     let blocking: Vec<&str> = missing

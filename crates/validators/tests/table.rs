@@ -610,3 +610,21 @@ fn months_and_years() {
         &["13/2099", "0/2030", "May", "2030", "3 May 2030", "05/30"],
     );
 }
+
+#[test]
+fn overseas_phones_and_day_first_dates() {
+    let r = Rules::default();
+    table(
+        T::Phone,
+        &r,
+        &[
+            ("+44 7911 123456", "+447911123456"),
+            ("0048 22 123 45 67", "+48221234567"),
+        ],
+        &["+44 123", "+1 2345 6789 0123 4567"],
+    );
+    let short = check(T::Phone, &r, "041234567").unwrap_err();
+    assert!(short.contains("9 digits"), "{short}");
+    let american = check(T::Date, &r, "12/25/1985").unwrap_err();
+    assert!(american.contains("day first"), "{american}");
+}

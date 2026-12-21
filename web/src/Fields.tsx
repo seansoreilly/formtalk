@@ -3,7 +3,7 @@ import { type FormEvent, type ReactElement, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import type { Field, Form } from "./api";
+import { type Field, type Form, isNeeded } from "./api";
 
 const STATUS: Record<Field["status"], string> = {
   empty: "Not answered",
@@ -117,7 +117,7 @@ function Editor({ field, onSave }: EditorProps): ReactElement {
     if (value === (seen ?? "")) setValue(field.value ?? "");
   }
   const id = `edit-${field.id}`;
-  const missing = field.required && !field.value;
+  const missing = isNeeded(field);
   const options = field.options ?? (field.type === "yes_no" ? ["Yes", "No"] : null);
 
   const save = async (next: string): Promise<void> => {
@@ -131,7 +131,9 @@ function Editor({ field, onSave }: EditorProps): ReactElement {
     }
   };
   // Only problems and missing answers are worth a line. An unanswered question isn't a mistake yet.
-  const note = error || (missing ? "Needed" : "");
+  const blank = field.required && field.status === "skipped";
+  const note =
+    error || (missing ? "Needed" : blank ? "Left blank, though the form asks for it" : "");
   const shared = {
     id,
     value,

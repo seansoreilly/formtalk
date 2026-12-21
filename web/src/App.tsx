@@ -399,7 +399,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   };
 
   const download = async (): Promise<void> => {
-    const needed = form.fields.find((f) => f.required && !f.value);
+    const needed = form.fields.find(api.isNeeded);
     // A disabled button can't be reached by keyboard, so the button leads to what is missing.
     if (needed) return document.getElementById(`edit-${needed.id}`)?.focus();
     if (saving.current) return;
@@ -430,7 +430,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   };
 
   const open = form.fields.filter((f) => !f.value && f.status !== "skipped");
-  const missing = form.fields.filter((f) => f.required && !f.value).length;
+  const missing = form.fields.filter(api.isNeeded).length;
   // Answers changed on the review screen don't move the agent on, so skip a question already done.
   const waiting = open.find((f) => f.id === asking) ?? open[0];
   const current = live ? (waiting?.id ?? null) : null;
