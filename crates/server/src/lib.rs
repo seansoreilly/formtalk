@@ -73,6 +73,8 @@ pub fn app(state: Arc<App>) -> Router {
     api.nest_service("/samples", samples)
         .nest_service("/assets", assets)
         .fallback_service(web)
+        // Without this, browsers may show an old page whose scripts are gone.
+        .layer(fixed(header::CACHE_CONTROL, "no-cache"))
         .layer(fixed(header::CONTENT_SECURITY_POLICY, CONTENT_POLICY))
         .layer(fixed(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(fixed(header::REFERRER_POLICY, "no-referrer"))

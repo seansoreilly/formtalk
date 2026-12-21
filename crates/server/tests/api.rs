@@ -444,3 +444,13 @@ async fn careless_and_hostile_requests() {
         .unwrap();
     assert_eq!(garbled.status(), StatusCode::BAD_REQUEST);
 }
+
+/// An old copy of the page asks for scripts that a new release has removed.
+#[tokio::test]
+async fn browsers_check_for_a_new_page() {
+    let host = start(|c| c.web_dir = "../../web".into()).await;
+    let page = reqwest::get(format!("http://{host}/")).await.unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let cache = page.headers().get("cache-control");
+    assert_eq!(cache.unwrap(), "no-cache");
+}
