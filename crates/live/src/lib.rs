@@ -19,6 +19,8 @@ pub struct Tool {
 pub struct SessionConfig {
     pub instructions: String,
     pub tools: Vec<Tool>,
+    /// Ask for [`Event::Resumable`] handles. The provider then keeps the conversation for a while.
+    pub resumable: bool,
     /// Handle from an earlier [`Event::Resumable`].
     pub resume: Option<String>,
 }

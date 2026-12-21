@@ -8,6 +8,7 @@ const show = (settings: Settings | null): string =>
 const connected: Settings = {
   practice: false,
   documents: true,
+  keeps_calls: false,
   access_code: false,
   max_mb: 10,
   max_pages: 10,
@@ -27,4 +28,10 @@ test("says a service isn't connected only when the server says so", () => {
   const noReader = show({ ...connected, documents: false });
   expect(noReader).toContain(microsoft);
   expect(noReader).not.toContain(google);
+});
+
+test("mentions the 24 hour copy of a call only when calls can be resumed", () => {
+  const kept = "up to 24 hours so that a dropped call";
+  expect(show(connected)).not.toContain(kept);
+  expect(show({ ...connected, keeps_calls: true })).toContain(kept);
 });

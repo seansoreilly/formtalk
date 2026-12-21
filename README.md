@@ -6,7 +6,7 @@ Upload a PDF form, answer its questions out loud, and get the same form back fil
 
 Forms are a barrier for people with low literacy, low vision, English as a second language, or not much time. FormTalk reads the form, interviews you, checks each answer, and writes the answers onto the original PDF.
 
-**This is a demo. Use made-up details only.**
+Read [Real data](#real-data) before using it with anyone's real details.
 
 ## Status
 
@@ -48,7 +48,7 @@ flowchart LR
 - **The agent can't save an answer by itself.** It calls `record_answer`, and plain Rust code checks and formats the value. A date in the future or a Medicare number with a wrong check digit comes back with a reason to say aloud.
 - **Fields come from the PDF first.** Fillable forms show their questions straight away. Document Intelligence and a text model then improve labels and wording, but they can't change what the PDF says about lists, tick boxes or required fields.
 - **Questions about the form are answered from its own notes,** with the page number.
-- **An access code can guard the demo.** It's needed to upload a form, and only an uploaded form can start a call.
+- **An access code can guard the app.** It's needed to upload a form, and only an uploaded form can start a call.
 - **Forms live in memory only,** for up to 30 minutes. Logs contain field names and results, never answers.
 - **`/privacy` tells users how their data is handled,** including what Google and Microsoft keep. If you change what is stored, logged or sent, change `web/src/Privacy.tsx` too.
 
@@ -83,9 +83,19 @@ No test uses a real API or needs a key.
 - On scanned forms, answers are lined up with the labels and tick boxes, because the layout service doesn't report empty boxes. Check the preview before you download.
 - Sessions are in memory, so the app runs as a single copy.
 
-## Real health data
+## Real data
 
-Don't use this with any. Gemini is hosted by Google, outside Azure and possibly outside Australia. A real service would need speech and language models hosted in Australia. The voice service sits behind one trait, so swapping it means writing one module.
+FormTalk itself keeps forms and answers in memory only, for up to 30 minutes, and never logs answers. The services it calls are the open question, and health details are sensitive information under the Privacy Act.
+
+| Need | State |
+|---|---|
+| No training on your data | Use a paid Gemini plan. On the free plan Google can use the data to improve its products, and people may read it. |
+| No copy of each call kept for 24 hours | Done: FormTalk doesn't ask Gemini for resumable calls. `GEMINI_RESUME_CALLS=true` turns them back on. |
+| Data stays in Australia | Not met. The Gemini API may handle data outside Australia. Google points workloads that need guaranteed zero retention or a data processing agreement to Vertex AI, which FormTalk doesn't support yet. The voice service sits behind one trait, so adding it means writing one module. |
+| Document Intelligence in Australia | Done by default: `infra/` uses `australiaeast`. Leave `document_location` unset. Microsoft keeps the PDF for 24 hours. |
+| Only your people can upload | Set `ACCESS_CODE`, and serve it over HTTPS. Container Apps does both. |
+
+Until Gemini runs under an agreement that covers health information, the start page tells people their form goes to Google, and `/privacy` explains the rest.
 
 ## Deploy to Azure
 

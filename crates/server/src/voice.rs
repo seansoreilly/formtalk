@@ -91,7 +91,7 @@ async fn talk(
     let _slot = app
         .voice_slots
         .try_acquire()
-        .map_err(|_| "The demo is busy right now. Please try again in a few minutes.")?;
+        .map_err(|_| "FormTalk is busy right now. Please try again in a few minutes.")?;
 
     let mut call = connect(app, session, None).await?;
     let resuming = lock(&session.progress)
@@ -192,13 +192,18 @@ async fn talk(
                     );
                 }
                 let dropped = event == Event::Closed;
-                tracing::info!(session = %session.id, reconnects, resuming = handle.is_some(), "reconnecting");
+                let mut fresh = handle.is_none();
+                tracing::info!(session = %session.id, reconnects, resuming = !fresh, "reconnecting");
                 call = match connect(app, session, handle.take()).await {
                     Ok(call) => call,
                     // The handle may have expired, so start fresh. Saved answers are in the session.
-                    Err(_) => connect(app, session, None).await?,
+                    Err(_) => {
+                        fresh = true;
+                        connect(app, session, None).await?
+                    }
                 };
-                if dropped {
+                // A fresh call knows nothing of this one, but the form's progress says where it was.
+                if dropped || fresh {
                     let nudge = "[The connection dropped for a moment. Check get_form_status and carry on from there.]";
                     let _ = call.input.send(Input::Text(nudge.into())).await;
                 }
@@ -234,6 +239,7 @@ async fn connect(
     let config = SessionConfig {
         instructions,
         tools: tools::declarations(),
+        resumable: app.config.resume_calls,
         resume,
     };
     app.voice.connect(config).await.map_err(|error| {

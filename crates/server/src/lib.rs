@@ -85,6 +85,7 @@ async fn settings(State(app): Shared) -> Json<Value> {
     Json(json!({
         "practice": app.practice,
         "documents": app.config.di.is_some(),
+        "keeps_calls": app.config.resume_calls,
         "access_code": app.config.access_code.is_some(),
         "max_mb": app.config.max_bytes / 1024 / 1024,
         "max_pages": app.config.max_pages,

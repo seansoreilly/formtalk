@@ -224,12 +224,33 @@ function Start({ settings, code, returning, onCode, onReady }: StartProps): Reac
           }}
         />
       </label>
+      <Sharing settings={settings} />
       {error && (
         <div className="desk:col-span-2">
           <Notice bad>{error}</Notice>
         </div>
       )}
     </main>
+  );
+}
+
+/** Says where a form goes before anyone chooses one. Nothing to say if it stays here. */
+function Sharing({ settings }: { settings: api.Settings | null }): ReactElement | null {
+  const google = settings ? !settings.practice : false;
+  const microsoft = settings?.documents === true;
+  if (!google && !microsoft) return null;
+  const who = [google && "Google", microsoft && "Microsoft"].filter(Boolean).join(" and ");
+  return (
+    <p className="text-base desk:col-span-2">
+      To read your form{google ? " and talk with you" : ""}, FormTalk sends data to {who}, which may
+      handle it outside Australia.{" "}
+      <a
+        className="text-primary underline underline-offset-4 hover:text-foreground"
+        href="/privacy"
+      >
+        How your data is handled
+      </a>
+    </p>
   );
 }
 

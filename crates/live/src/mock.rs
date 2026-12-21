@@ -59,10 +59,12 @@ impl Agent {
             return None;
         }
         self.send(json!({ "setupComplete": {} })).await?;
-        self.send(
-            json!({ "sessionResumptionUpdate": { "newHandle": "mock-handle", "resumable": true } }),
-        )
-        .await?;
+        if setup["setup"].get("sessionResumption").is_some() {
+            self.send(
+                json!({ "sessionResumptionUpdate": { "newHandle": "mock-handle", "resumable": true } }),
+            )
+            .await?;
+        }
         loop {
             let message = self.receive().await?;
             let Some(said) = message["clientContent"]["turns"][0]["parts"][0]["text"].as_str()

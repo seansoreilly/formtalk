@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import * as api from "./api";
 import { Header } from "./Header";
-import { Notice } from "./Notice";
 
 /** When the Google and Microsoft pages linked below were last read. */
 const CHECKED = "21 December 2026";
@@ -31,10 +30,6 @@ export function PrivacyText({ settings }: { settings: api.Settings | null }): Re
   return (
     <main className="mx-auto grid max-w-3xl gap-6 px-4 pt-4 pb-12 text-lg">
       <h1 className="text-4xl font-bold tracking-tight">How your data is handled</h1>
-      <Notice>
-        FormTalk is a demo. Please use made-up details only, and don't upload a form that already
-        has real details on it.
-      </Notice>
 
       <Part title="The short version">
         <List>
@@ -95,8 +90,10 @@ export function PrivacyText({ settings }: { settings: api.Settings | null }): Re
         </List>
         <p>Corrections you type into the list of answers aren't sent to Google.</p>
         <p>
-          Google keeps the conversation, including sound, for up to 24 hours so that a dropped call
-          can carry on. It also keeps some data to look for misuse, and says it does so for 55 days.
+          {settings?.keeps_calls
+            ? "Google keeps the conversation, including sound, for up to 24 hours so that a dropped call can carry on. "
+            : "FormTalk asks Google not to keep the conversation for carrying on a dropped call. If a call drops, FormTalk starts a new one from the answers it holds. "}
+          Google also keeps some data to look for misuse, and says it does so for 55 days.
         </p>
         <p>
           What else Google does depends on the plan used by whoever runs this copy. On the free

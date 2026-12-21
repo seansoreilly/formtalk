@@ -322,7 +322,7 @@ async fn limits() {
                 .to_owned()
         }
     };
-    assert!(refused().await.starts_with("The demo is busy"));
+    assert!(refused().await.starts_with("FormTalk is busy"));
     post(&host, b"hello".to_vec()).await;
     assert_eq!(
         post(&host, REGISTRATION.to_vec()).await.status(),
