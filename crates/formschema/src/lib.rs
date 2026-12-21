@@ -153,11 +153,7 @@ fn infer(label: &str) -> (FieldType, Rules) {
         has("state"),
         has("postcode") || has("zip"),
     ];
-    // Our phone, state and postcode checks are for Australian answers.
-    let abroad = has("overseas") || lower.contains("outside australia");
-    let kind = if abroad && !numbered("email") && !has("date") {
-        FieldType::Text
-    } else if has("irn") || (has("medicare") && has("reference")) {
+    let kind = if has("irn") || (has("medicare") && has("reference")) {
         FieldType::MedicareIrn
     } else if has("medicare") {
         FieldType::Medicare
@@ -175,6 +171,12 @@ fn infer(label: &str) -> (FieldType, Rules) {
         FieldType::State
     } else {
         FieldType::Text
+    };
+    // Our phone, state and postcode checks are for Australian answers.
+    let abroad = has("overseas") || lower.contains("outside australia");
+    let kind = match kind {
+        FieldType::Phone | FieldType::State | FieldType::Postcode if abroad => FieldType::Text,
+        _ => kind,
     };
     (kind, rules_for(kind, label))
 }

@@ -455,9 +455,10 @@ fn round_two() {
             ("sure, it's jane at gmail dot com", "jane@gmail.com"),
             ("jane one two at gmail dot com", "jane12@gmail.com"),
             ("one at example dot com", "one@example.com"),
+            ("r o b at example dot c o m", "rob@example.com"),
             ("sure at example dot com", "sure@example.com"),
         ],
-        &["jane smith@gmail.com"],
+        &["jane smith@gmail.com", "jane at channel nine dot com"],
     );
     for (options, good, bad) in [
         (
@@ -511,6 +512,21 @@ fn round_two() {
             &[],
         ),
         (&["Yes, daily", "Yes, weekly", "No"], &[], &["yes"]),
+        (
+            &["Yes", "No", "Not applicable"],
+            &[
+                ("n/a", "Not applicable"),
+                ("it's not applicable", "Not applicable"),
+                ("it doesn't apply", "Not applicable"),
+                ("I don't", "No"),
+            ],
+            &["yes, not applicable"],
+        ),
+        (
+            &["Yes", "Sometimes", "No"],
+            &[("sometimes", "Sometimes"), ("yeah", "Yes")],
+            &["yes, sometimes", "sometimes not"],
+        ),
     ] {
         table(T::Choice, &list(options), good, bad);
     }
@@ -520,6 +536,7 @@ fn round_two() {
         &[
             ("I have no problem with that", "Yes"),
             ("yes, I understand", "Yes"),
+            ("No, not that I recall", "No"),
         ],
         &[
             "I didn't catch that",
@@ -552,7 +569,11 @@ fn round_two() {
     table(
         T::Postcode,
         &any,
-        &[("NSW 2000", "2000"), ("two thousand.", "2000")],
+        &[
+            ("NSW 2000", "2000"),
+            ("two thousand.", "2000"),
+            ("two thousand please", "2000"),
+        ],
         &["Sydney"],
     );
     let small = Rules {

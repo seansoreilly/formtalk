@@ -172,11 +172,12 @@ fn labels_from_real_forms_make_sense() {
             named("Tx", "a", "Enter family name"),
             ticked(named("Btn", "b", "It is: Select if"), "Prescribed"),
             ticked(named("Btn", "c", "It is: Select if"), "Over the counter"),
-            ticked(named("Btn", "e", "I agree"), "Yes"),
+            ticked(named("Btn", "e", "I agree"), "undefined"),
             day,
             field("Tx", "MobileNumber"),
             named("Tx", "g", "City, state and postcode"),
             named("Tx", "h", "Address (outside Australia) postcode"),
+            named("Tx", "i", "DOB if born overseas"),
         ],
         |_, _| {},
     );
@@ -192,6 +193,7 @@ fn labels_from_real_forms_make_sense() {
             "MobileNumber",
             "City, state and postcode",
             "Address (outside Australia) postcode",
+            "DOB if born overseas",
         ]
     );
     let kinds: Vec<_> = form.fields.iter().map(|f| f.kind).collect();
@@ -202,6 +204,7 @@ fn labels_from_real_forms_make_sense() {
             FieldType::Phone,
             FieldType::Text,
             FieldType::Text,
+            FieldType::Date,
         ]
     );
 }
@@ -214,4 +217,15 @@ fn internal_names_are_noticed_and_never_become_headings() {
     assert!(formschema::unlabelled(&form));
     assert_eq!(form.sections.len(), 1);
     assert_eq!(form.sections[0].title, "General");
+}
+
+#[test]
+fn question_numbers_stay_as_headings() {
+    let original = pdf(
+        vec![field("Tx", "Q2.Email"), field("Tx", "Q4.Email")],
+        |_, _| {},
+    );
+    let form = read(&open(&original, 10).unwrap());
+    let titles: Vec<_> = form.sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(titles, ["Q2", "Q4"]);
 }

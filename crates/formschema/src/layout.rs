@@ -4,7 +4,7 @@ use docintel::{Analysis, Element, Paragraph, Region};
 use lopdf::Document;
 
 use crate::{
-    Field, FieldType, Form, Rect, Section, Source, Status, TickBox, clean_label,
+    Field, FieldType, Form, Rect, Section, Source, Status, TickBox, clean_label, fits,
     geometry::{PageBox, bounds},
     infer, question, slug, unique_id,
 };
@@ -88,7 +88,10 @@ fn relabel(form: &mut Form, doc: &Document, seen: &Analysis) {
             field.required |= marked;
             if field.kind == FieldType::Text {
                 let max_length = field.validation.max_length;
-                (field.kind, field.validation) = infer(&label);
+                let (kind, rules) = infer(&label);
+                if max_length.is_none_or(|room| fits(kind, room)) {
+                    (field.kind, field.validation) = (kind, rules);
+                }
                 field.validation.max_length = max_length;
             }
             field.question = question(&label, field.kind);

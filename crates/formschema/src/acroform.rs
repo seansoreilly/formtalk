@@ -282,6 +282,7 @@ pub fn form(doc: &Document) -> Form {
         };
         key(a).cmp(&key(b))
     });
+    let labels: Vec<String> = found.iter().map(|f| own_label(f).0).collect();
     for f in found {
         let (group, leaf) = f.name.rsplit_once('.').unwrap_or(("", &f.name));
         let group = if readable(group) { group } else { "" };
@@ -301,9 +302,10 @@ pub fn form(doc: &Document) -> Form {
                 title,
             });
         }
-        let (label, marked) = clean_label(f.tooltip.as_deref().map_or(leaf, instruction));
+        let (label, marked) = own_label(&f);
+        let shared = labels.iter().filter(|l| **l == label).count() > 1;
         let label = match &f.options[..] {
-            [(_, choice)] if f.kind == Kind::Button => with_choice(label, choice),
+            [(_, choice)] if shared && f.kind == Kind::Button => with_choice(label, choice),
             _ => label,
         };
         let (mut kind, mut validation) = infer(&label);
@@ -369,11 +371,14 @@ pub fn form(doc: &Document) -> Form {
 }
 
 /// Form designers' containers, such as "TopmostSubform[0].Page1[0]", mean nothing to people.
+/// Short ones like "Q5" do, and can be all that separates two fields.
 fn readable(group: &str) -> bool {
-    !group.contains('[')
-        && group
-            .split(|c: char| !c.is_alphabetic())
-            .any(|w| w.len() > 2)
+    !group.contains('[') && group.contains(char::is_alphabetic)
+}
+
+fn own_label(f: &AcroField) -> (String, bool) {
+    let leaf = f.name.rsplit('.').next().unwrap_or(&f.name);
+    clean_label(f.tooltip.as_deref().map_or(leaf, instruction))
 }
 
 /// Help text written for the mouse: "Enter family name", "My title is: Select if".

@@ -17,6 +17,17 @@ pub fn digit(word: &str) -> Option<&'static str> {
     })
 }
 
+fn without_thanks(input: &str) -> Vec<String> {
+    let mut said = tokens(input);
+    while said
+        .last()
+        .is_some_and(|w| ["please", "thanks", "thank", "you"].contains(&w.as_str()))
+    {
+        said.pop();
+    }
+    said
+}
+
 /// Reads digits written or spoken one at a time, including "double" and "triple".
 fn read(input: &str) -> Option<String> {
     let mut out = String::new();
@@ -25,13 +36,7 @@ fn read(input: &str) -> Option<String> {
         "my", "the", "it", "its", "s", "is", "phone", "mobile", "number", "medicare", "card",
         "postcode", "irn", "plus",
     ];
-    let mut said = tokens(input);
-    while said
-        .last()
-        .is_some_and(|w| ["please", "thanks", "thank", "you"].contains(&w.as_str()))
-    {
-        said.pop();
-    }
+    let said = without_thanks(input);
     for token in said.into_iter().skip_while(|t| LEAD.contains(&t.as_str())) {
         let part = match token.as_str() {
             "double" => {
@@ -86,7 +91,7 @@ pub fn phone(input: &str) -> Validated {
 }
 
 pub fn postcode(input: &str) -> Validated {
-    let mut said = tokens(input);
+    let mut said = without_thanks(input);
     // "NSW 2000" and "Victoria 3000".
     for n in (1..=3).rev() {
         if said.len() > n && state_code(&said[..n].join(" ")).is_some() {

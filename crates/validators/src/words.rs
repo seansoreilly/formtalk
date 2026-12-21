@@ -65,8 +65,12 @@ pub fn email(input: &str) -> Validated {
             ("underscore", _) => ("_", 1),
             ("dash" | "hyphen", _) => ("-", 1),
             ("plus", _) => ("+", 1),
-            // "Jane one two" is jane12. A number word on its own could be a name.
-            (word, _) if joined.ends_with(|c: char| c.is_ascii_alphanumeric()) => {
+            // "Jane one two" is jane12. A number word on its own could be a name, and "o" is a letter.
+            (word, _)
+                if word.len() > 2
+                    && !joined.contains('@')
+                    && joined.ends_with(|c: char| c.is_ascii_alphanumeric()) =>
+            {
                 (digit(word).unwrap_or(word), 1)
             }
             (word, _) => (word, 1),
@@ -219,11 +223,19 @@ fn unsure(said: &str) -> bool {
     )
 }
 
+fn not_applicable(said: &str) -> bool {
+    any(
+        said,
+        &["n a", "na", "not applicable", "not apply", "doesnt apply"],
+    )
+}
+
 pub fn yes_no(input: &str) -> Validated {
     let unclear = || Invalid::new("I need a yes or a no for that one.");
     let mut said = spaced(input);
     // Whether "I have no worries" means yes depends on the question.
     if unsure(&said)
+        || not_applicable(&said)
         || any(
             &said,
             &[
@@ -279,13 +291,13 @@ pub fn yes_no(input: &str) -> Validated {
             "understand",
             "catch",
             "hear",
-            "recall",
-            "remember",
             "repeat",
             "cant say",
             "not to say",
             "rather not",
         ])
+        // "No, not that I recall" is still a no.
+        || !yes && !no && any(&["recall", "remember"])
     {
         return Err(unclear());
     }
@@ -337,14 +349,21 @@ pub fn choice(options: &[String], input: &str) -> Validated {
     if let Some(yes) = only(options, |o| starts(o, &["yes", "y"]))
         && let Some(no) = only(options, |o| starts(o, &["no", "n"]))
     {
-        if let Ok(answer) = yes_no(input) {
+        let said = spaced(input);
+        // "Yes, sometimes" isn't a plain yes when "Sometimes" is on the list.
+        let another = options
+            .iter()
+            .any(|o| o != yes && o != no && said.contains(&spaced(o)));
+        if !another && let Ok(answer) = yes_no(input) {
             return Ok(if answer == "Yes" { yes } else { no }.clone());
         }
-        if unsure(&spaced(input))
-            && !starts(&phrase, &["yes", "yeah"])
-            && let Some(o) = only(options, |o| unsure(&spaced(o)))
-        {
-            return Ok(o.clone());
+        for meaning in [unsure, not_applicable] {
+            if meaning(&said)
+                && !starts(&phrase, &["yes", "yeah"])
+                && let Some(o) = only(options, |o| meaning(&spaced(o)))
+            {
+                return Ok(o.clone());
+            }
         }
     }
     // Lists often hold "NSW" when people say "New South Wales", or the reverse.
