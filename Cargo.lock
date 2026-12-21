@@ -545,6 +545,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
  "tracing",
  "uuid",
  "validators",
@@ -1288,8 +1289,10 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 name = "pdffill"
 version = "0.1.0"
 dependencies = [
+ "docintel",
  "formschema",
  "lopdf",
+ "serde_json",
  "thiserror",
 ]
 
@@ -1436,10 +1439,12 @@ name = "rag"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "formschema",
  "reqwest",
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]

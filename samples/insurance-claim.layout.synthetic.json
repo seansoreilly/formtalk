@@ -1,0 +1,761 @@
+{
+ "pages": [
+  {
+   "pageNumber": 1,
+   "width": 8.2639,
+   "height": 11.6944,
+   "unit": "inch",
+   "lines": [
+    {
+     "content": "Insurance Claim",
+     "polygon": [
+      0.6944,
+      0.5833,
+      2.7778,
+      0.5833,
+      2.7778,
+      0.8472,
+      0.6944,
+      0.8472
+     ]
+    },
+    {
+     "content": "Member details",
+     "polygon": [
+      0.6944,
+      1.2535,
+      1.9583,
+      1.2535,
+      1.9583,
+      1.425,
+      0.6944,
+      1.425
+     ]
+    },
+    {
+     "content": "Full name *",
+     "polygon": [
+      0.6944,
+      1.5712,
+      1.4965,
+      1.5712,
+      1.4965,
+      1.7097,
+      0.6944,
+      1.7097
+     ]
+    },
+    {
+     "content": "Date of birth *",
+     "polygon": [
+      0.6944,
+      1.9462,
+      1.7882,
+      1.9462,
+      1.7882,
+      2.0847,
+      0.6944,
+      2.0847
+     ]
+    },
+    {
+     "content": "Phone *",
+     "polygon": [
+      0.6944,
+      2.3212,
+      1.2049,
+      2.3212,
+      1.2049,
+      2.4597,
+      0.6944,
+      2.4597
+     ]
+    },
+    {
+     "content": "Email",
+     "polygon": [
+      0.6944,
+      2.6962,
+      1.059,
+      2.6962,
+      1.059,
+      2.8347,
+      0.6944,
+      2.8347
+     ]
+    },
+    {
+     "content": "Claim details",
+     "polygon": [
+      0.6944,
+      3.2535,
+      1.8681,
+      3.2535,
+      1.8681,
+      3.425,
+      0.6944,
+      3.425
+     ]
+    },
+    {
+     "content": "Date of incident *",
+     "polygon": [
+      0.6944,
+      3.5712,
+      2.0069,
+      3.5712,
+      2.0069,
+      3.7097,
+      0.6944,
+      3.7097
+     ]
+    },
+    {
+     "content": "Place of incident *",
+     "polygon": [
+      0.6944,
+      3.9462,
+      2.0799,
+      3.9462,
+      2.0799,
+      4.0847,
+      0.6944,
+      4.0847
+     ]
+    },
+    {
+     "content": "Type of claim *",
+     "polygon": [
+      0.6944,
+      4.3212,
+      1.7882,
+      4.3212,
+      1.7882,
+      4.4597,
+      0.6944,
+      4.4597
+     ]
+    },
+    {
+     "content": "Dental",
+     "polygon": [
+      3.0278,
+      4.3212,
+      3.4653,
+      4.3212,
+      3.4653,
+      4.4597,
+      3.0278,
+      4.4597
+     ]
+    },
+    {
+     "content": "Optical",
+     "polygon": [
+      4.4167,
+      4.3212,
+      4.9271,
+      4.3212,
+      4.9271,
+      4.4597,
+      4.4167,
+      4.4597
+     ]
+    },
+    {
+     "content": "Hospital",
+     "polygon": [
+      5.8056,
+      4.3212,
+      6.3889,
+      4.3212,
+      6.3889,
+      4.4597,
+      5.8056,
+      4.4597
+     ]
+    },
+    {
+     "content": "Amount claimed *",
+     "polygon": [
+      0.6944,
+      4.6962,
+      1.8611,
+      4.6962,
+      1.8611,
+      4.8347,
+      0.6944,
+      4.8347
+     ]
+    }
+   ],
+   "selectionMarks": [
+    {
+     "state": "unselected",
+     "polygon": [
+      2.7778,
+      4.3056,
+      2.9444,
+      4.3056,
+      2.9444,
+      4.4722,
+      2.7778,
+      4.4722
+     ],
+     "confidence": 0.98
+    },
+    {
+     "state": "unselected",
+     "polygon": [
+      4.1667,
+      4.3056,
+      4.3333,
+      4.3056,
+      4.3333,
+      4.4722,
+      4.1667,
+      4.4722
+     ],
+     "confidence": 0.98
+    },
+    {
+     "state": "unselected",
+     "polygon": [
+      5.5556,
+      4.3056,
+      5.7222,
+      4.3056,
+      5.7222,
+      4.4722,
+      5.5556,
+      4.4722
+     ],
+     "confidence": 0.98
+    }
+   ]
+  }
+ ],
+ "paragraphs": [
+  {
+   "content": "Insurance Claim",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      0.5833,
+      2.7778,
+      0.5833,
+      2.7778,
+      0.8472,
+      0.6944,
+      0.8472
+     ]
+    }
+   ],
+   "role": "title"
+  },
+  {
+   "content": "Member details",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      1.2535,
+      1.9583,
+      1.2535,
+      1.9583,
+      1.425,
+      0.6944,
+      1.425
+     ]
+    }
+   ],
+   "role": "sectionHeading"
+  },
+  {
+   "content": "Full name *",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      1.5712,
+      1.4965,
+      1.5712,
+      1.4965,
+      1.7097,
+      0.6944,
+      1.7097
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Date of birth *",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      1.9462,
+      1.7882,
+      1.9462,
+      1.7882,
+      2.0847,
+      0.6944,
+      2.0847
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Phone *",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      2.3212,
+      1.2049,
+      2.3212,
+      1.2049,
+      2.4597,
+      0.6944,
+      2.4597
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Email",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      2.6962,
+      1.059,
+      2.6962,
+      1.059,
+      2.8347,
+      0.6944,
+      2.8347
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Claim details",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      3.2535,
+      1.8681,
+      3.2535,
+      1.8681,
+      3.425,
+      0.6944,
+      3.425
+     ]
+    }
+   ],
+   "role": "sectionHeading"
+  },
+  {
+   "content": "Date of incident *",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      3.5712,
+      2.0069,
+      3.5712,
+      2.0069,
+      3.7097,
+      0.6944,
+      3.7097
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Place of incident *",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      3.9462,
+      2.0799,
+      3.9462,
+      2.0799,
+      4.0847,
+      0.6944,
+      4.0847
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Type of claim *",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      4.3212,
+      1.7882,
+      4.3212,
+      1.7882,
+      4.4597,
+      0.6944,
+      4.4597
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Dental",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      3.0278,
+      4.3212,
+      3.4653,
+      4.3212,
+      3.4653,
+      4.4597,
+      3.0278,
+      4.4597
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Optical",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      4.4167,
+      4.3212,
+      4.9271,
+      4.3212,
+      4.9271,
+      4.4597,
+      4.4167,
+      4.4597
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Hospital",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      5.8056,
+      4.3212,
+      6.3889,
+      4.3212,
+      6.3889,
+      4.4597,
+      5.8056,
+      4.4597
+     ]
+    }
+   ]
+  },
+  {
+   "content": "Amount claimed *",
+   "boundingRegions": [
+    {
+     "pageNumber": 1,
+     "polygon": [
+      0.6944,
+      4.6962,
+      1.8611,
+      4.6962,
+      1.8611,
+      4.8347,
+      0.6944,
+      4.8347
+     ]
+    }
+   ]
+  }
+ ],
+ "keyValuePairs": [
+  {
+   "key": {
+    "content": "Full name *",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       0.6944,
+       1.5712,
+       1.4965,
+       1.5712,
+       1.4965,
+       1.7097,
+       0.6944,
+       1.7097
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Date of birth *",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       0.6944,
+       1.9462,
+       1.7882,
+       1.9462,
+       1.7882,
+       2.0847,
+       0.6944,
+       2.0847
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Phone *",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       0.6944,
+       2.3212,
+       1.2049,
+       2.3212,
+       1.2049,
+       2.4597,
+       0.6944,
+       2.4597
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Email",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       0.6944,
+       2.6962,
+       1.059,
+       2.6962,
+       1.059,
+       2.8347,
+       0.6944,
+       2.8347
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Date of incident *",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       0.6944,
+       3.5712,
+       2.0069,
+       3.5712,
+       2.0069,
+       3.7097,
+       0.6944,
+       3.7097
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Place of incident *",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       0.6944,
+       3.9462,
+       2.0799,
+       3.9462,
+       2.0799,
+       4.0847,
+       0.6944,
+       4.0847
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Dental",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       3.0278,
+       4.3212,
+       3.4653,
+       4.3212,
+       3.4653,
+       4.4597,
+       3.0278,
+       4.4597
+      ]
+     }
+    ]
+   },
+   "value": {
+    "content": ":unselected:",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       2.7778,
+       4.3056,
+       2.9444,
+       4.3056,
+       2.9444,
+       4.4722,
+       2.7778,
+       4.4722
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Optical",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       4.4167,
+       4.3212,
+       4.9271,
+       4.3212,
+       4.9271,
+       4.4597,
+       4.4167,
+       4.4597
+      ]
+     }
+    ]
+   },
+   "value": {
+    "content": ":unselected:",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       4.1667,
+       4.3056,
+       4.3333,
+       4.3056,
+       4.3333,
+       4.4722,
+       4.1667,
+       4.4722
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Hospital",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       5.8056,
+       4.3212,
+       6.3889,
+       4.3212,
+       6.3889,
+       4.4597,
+       5.8056,
+       4.4597
+      ]
+     }
+    ]
+   },
+   "value": {
+    "content": ":unselected:",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       5.5556,
+       4.3056,
+       5.7222,
+       4.3056,
+       5.7222,
+       4.4722,
+       5.5556,
+       4.4722
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  },
+  {
+   "key": {
+    "content": "Amount claimed *",
+    "boundingRegions": [
+     {
+      "pageNumber": 1,
+      "polygon": [
+       0.6944,
+       4.6962,
+       1.8611,
+       4.6962,
+       1.8611,
+       4.8347,
+       0.6944,
+       4.8347
+      ]
+     }
+    ]
+   },
+   "confidence": 0.9
+  }
+ ]
+}

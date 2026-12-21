@@ -29,6 +29,8 @@ pub struct Rules {
     pub min_age: Option<i16>,
     pub max_age: Option<i16>,
     pub max_length: Option<usize>,
+    /// Filled from the field's options just before validating.
+    #[serde(skip)]
     pub options: Vec<String>,
 }
 
@@ -56,7 +58,9 @@ pub fn validate(kind: FieldType, rules: &Rules, input: &str, today: Date) -> Val
     if input.is_empty() {
         return Err(Invalid::new("I didn't get an answer for that."));
     }
-    if input.chars().count() > rules.max_length.unwrap_or(DEFAULT_MAX_LENGTH) {
+    // Spoken numbers are much longer than what goes on the form, so the limit is for text only.
+    let limit = rules.max_length.filter(|_| kind == FieldType::Text);
+    if input.chars().count() > limit.unwrap_or(DEFAULT_MAX_LENGTH) {
         return Err(Invalid::new("That answer is too long for the form."));
     }
     match kind {

@@ -11,3 +11,7 @@ workspace = true
 formschema = { path = "../formschema" }
 lopdf.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+docintel = { path = "../docintel" }
+serde_json.workspace = true
