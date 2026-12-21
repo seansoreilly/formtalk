@@ -24,11 +24,13 @@ export function App(): ReactElement {
   // A reload picks up the same form.
   const [saved, setSaved] = useState(() => recall("formtalk-form"));
   const [stuck, setStuck] = useState("");
+  const [left, setLeft] = useState(false);
 
   const forget = useCallback((): void => {
     remember("formtalk-form", null);
     setSaved(null);
     setStuck("");
+    setLeft(true);
   }, []);
   const restore = useCallback((): void => {
     if (!saved) return;
@@ -83,7 +85,7 @@ export function App(): ReactElement {
           )}
         </main>
       ) : (
-        <Start settings={settings} code={code} onCode={setCode} onReady={open} />
+        <Start settings={settings} code={code} returning={left} onCode={setCode} onReady={open} />
       )}
     </>
   );
@@ -92,14 +94,20 @@ export function App(): ReactElement {
 interface StartProps {
   settings: api.Settings | null;
   code: string;
+  /** Another screen has just closed, taking the keyboard's place with it. */
+  returning: boolean;
   onCode: (code: string) => void;
   onReady: (view: api.FormView) => void;
 }
 
-function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
+function Start({ settings, code, returning, onCode, onReady }: StartProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (returning) heading.current?.focus();
+  }, [returning]);
   const locked = busy || (settings?.access_code === true && !code.trim());
 
   const open = async (file: Promise<Blob> | Blob): Promise<void> => {
@@ -120,7 +128,11 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
   return (
     <main className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-8 px-4 py-6 desk:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] desk:px-9 desk:py-14">
       <div className="grid gap-4 text-xl">
-        <h1 className="mb-2 text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.02] font-bold tracking-tight text-balance">
+        <h1
+          className="mb-2 text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.02] font-bold tracking-tight text-balance"
+          ref={heading}
+          tabIndex={-1}
+        >
           Say it. We’ll write it on the form.
         </h1>
         <p>
@@ -272,7 +284,9 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   }, [reviewing]);
   useEffect(() => {
     // "Stop talking" has just gone. Leave the keyboard alone if it is anywhere else.
-    if (!call && document.activeElement === document.body) starter.current?.focus();
+    // The review screen has no "Keep talking" button, so go to the answers there.
+    if (!call && document.activeElement === document.body)
+      (starter.current ?? answers.current)?.focus();
   }, [call]);
 
   useEffect(() => () => active.current?.end(), []);
