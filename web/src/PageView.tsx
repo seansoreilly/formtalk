@@ -38,6 +38,12 @@ export function PageView({ source, fields, current, marks }: Props): ReactElemen
   }, [source]);
 
   if (failed) return <Notice>This form can't be previewed. You can still fill it in.</Notice>;
+  if (!pdf)
+    return (
+      <p className="p-6 text-muted-foreground" role="status">
+        Loading your form…
+      </p>
+    );
   return (
     <div className="grid gap-4">
       {Array.from({ length: pdf?.numPages ?? 0 }, (_, i) => i + 1).map((number) => (

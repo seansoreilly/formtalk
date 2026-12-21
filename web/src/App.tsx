@@ -28,6 +28,7 @@ export function App(): ReactElement {
 
   const forget = useCallback((): void => {
     remember("formtalk-form", null);
+    remember("formtalk-review", null);
     setSaved(null);
     setStuck("");
     setLeft(true);
@@ -151,15 +152,15 @@ function Start({ settings, code, returning, onCode, onReady }: StartProps): Reac
             />
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3 text-base">
-          <p>No form handy?</p>
+        <p className="text-base">No form handy? Try a sample.</p>
+        <div className="flex flex-wrap gap-3">
           <Button
             variant="outline"
             type="button"
             disabled={locked}
             onClick={() => void open(api.sample("patient-registration.pdf"))}
           >
-            Use the sample patient form
+            Patient registration
           </Button>
           <Button
             variant="outline"
@@ -167,7 +168,7 @@ function Start({ settings, code, returning, onCode, onReady }: StartProps): Reac
             disabled={locked}
             onClick={() => void open(api.sample("insurance-claim-scanned.pdf"))}
           >
-            Use the sample scanned claim
+            Scanned insurance claim
           </Button>
         </div>
       </div>
@@ -236,7 +237,10 @@ type Stage = "talk" | "review" | "done";
 
 function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement {
   const [view, setView] = useState(initial);
-  const [stage, setStage] = useState<Stage>("talk");
+  // A reload keeps the review screen. The downloaded copy is gone by then, so "done" isn't kept.
+  const [stage, setStage] = useState<Stage>(() =>
+    recall("formtalk-review") === initial.form.form_id ? "review" : "talk",
+  );
   const [lines, setLines] = useState<Line[]>([]);
   const [call, setCall] = useState<Call | null>(null);
   const [live, setLive] = useState(false);
@@ -256,6 +260,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   const starter = useRef<HTMLButtonElement>(null);
   const { form, reading, notices } = view;
   const id = form.form_id;
+  useEffect(() => remember("formtalk-review", stage === "talk" ? null : id), [stage, id]);
 
   const failed = useCallback((e: unknown): void => {
     if (e instanceof api.Gone) setGone(true);
@@ -367,6 +372,9 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   };
 
   const download = async (): Promise<void> => {
+    const needed = form.fields.find((f) => f.required && !f.value);
+    // A disabled button can't be reached by keyboard, so the button leads to what is missing.
+    if (needed) return document.getElementById(`edit-${needed.id}`)?.focus();
     if (saving.current) return;
     saving.current = true;
     setProblem("");
@@ -405,15 +413,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
 
   return (
     <main className="grid items-start gap-8 px-4 pt-2 pb-12 desk:grid-cols-[minmax(0,1.15fr)_minmax(22rem,1fr)] desk:px-9">
-      <div className="paper overflow-auto rounded-xl bg-card shadow-lg shadow-primary/10 ring-1 ring-border desk:sticky desk:top-4 desk:max-h-[calc(100vh-2rem)]">
-        <PageView
-          source={finished ?? `${api.path(id)}/original`}
-          fields={form.fields}
-          current={current}
-          marks={!finished}
-        />
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-break-word max-desk:order-first">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-break-word">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h1 className="text-3xl font-bold" ref={title} tabIndex={-1}>
             {form.title}
@@ -579,12 +579,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
             </Button>
           ) : (
             <>
-              <Button
-                type="button"
-                size="lg"
-                disabled={missing > 0 || gone}
-                onClick={() => void download()}
-              >
+              <Button type="button" size="lg" disabled={gone} onClick={() => void download()}>
                 <DownloadIcon data-icon="inline-start" aria-hidden="true" />
                 Download filled form
               </Button>
@@ -614,6 +609,14 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
             </>
           )}
         </div>
+      </div>
+      <div className="paper overflow-auto rounded-xl bg-card shadow-lg shadow-primary/10 ring-1 ring-border desk:order-first desk:sticky desk:top-4 desk:max-h-[calc(100vh-2rem)]">
+        <PageView
+          source={finished ?? `${api.path(id)}/original`}
+          fields={form.fields}
+          current={current}
+          marks={!finished}
+        />
       </div>
     </main>
   );

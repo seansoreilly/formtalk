@@ -1,5 +1,5 @@
 /** What this tab remembers across a reload. Browsers can block storage, and then nothing is kept. */
-type Key = "formtalk-form" | "formtalk-code";
+type Key = "formtalk-form" | "formtalk-code" | "formtalk-review";
 
 export function recall(key: Key): string | null {
   try {

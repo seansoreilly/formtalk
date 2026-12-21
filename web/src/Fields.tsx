@@ -84,7 +84,15 @@ function Answer({ field, current }: { field: Field; current: boolean }): ReactEl
       <span
         className={`wrap-anywhere ${tone || (field.value || current ? "font-bold" : "text-muted-foreground")}`}
       >
-        {field.value ?? (current && !invalid ? "Answering now" : STATUS[field.status])}
+        {field.value ??
+          (current && !invalid ? (
+            "Answering now"
+          ) : field.status === "empty" ? (
+            // A column of "Not answered" is noise to the eye, but a screen reader needs to hear it.
+            <span className="sr-only">{STATUS.empty}</span>
+          ) : (
+            STATUS[field.status]
+          ))}
       </span>
     </div>
   );
@@ -122,16 +130,19 @@ function Editor({ field, onSave }: EditorProps): ReactElement {
       setError(e instanceof Error ? e.message : "That didn't save. Try again.");
     }
   };
+  // Only problems and missing answers are worth a line. An unanswered question isn't a mistake yet.
+  const note = error || (missing ? "Needed" : "");
   const shared = {
     id,
     value,
-    "aria-invalid": Boolean(error) || missing,
+    "aria-invalid": Boolean(error),
+    "aria-required": field.required,
     "aria-describedby": `${id}-note`,
   };
 
   return (
     <form
-      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-x-3 gap-y-1"
+      className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         void save(value);
@@ -165,11 +176,10 @@ function Editor({ field, onSave }: EditorProps): ReactElement {
       )}
       <span
         id={`${id}-note`}
-        className={`col-start-2 text-sm ${error || missing ? "font-bold text-destructive" : "text-muted-foreground"}`}
+        className={`text-sm empty:hidden sm:col-start-2 ${error ? "font-bold text-destructive" : "text-muted-foreground"}`}
         role="status"
       >
-        {error ||
-          (missing ? "This needs an answer before you can download." : STATUS[field.status])}
+        {note}
       </span>
     </form>
   );
