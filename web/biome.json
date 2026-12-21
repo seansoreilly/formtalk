@@ -1,4 +1,5 @@
 {
-  "files": { "includes": ["**", "!dist", "!node_modules"] },
+  "files": { "includes": ["**", "!dist", "!node_modules", "!.claude"] },
+  "css": { "parser": { "tailwindDirectives": true } },
   "formatter": { "indentStyle": "space", "lineWidth": 100 }
 }

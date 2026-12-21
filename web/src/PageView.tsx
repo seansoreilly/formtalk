@@ -3,6 +3,7 @@ import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from "react";
 import type { Box, Field } from "./api";
+import { Notice } from "./Notice";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -36,10 +37,9 @@ export function PageView({ source, fields, current, marks }: Props): ReactElemen
     };
   }, [source]);
 
-  if (failed)
-    return <p className="notice">This form can't be previewed. You can still fill it in.</p>;
+  if (failed) return <Notice>This form can't be previewed. You can still fill it in.</Notice>;
   return (
-    <div className="pages">
+    <div className="grid gap-4">
       {Array.from({ length: pdf?.numPages ?? 0 }, (_, i) => i + 1).map((number) => (
         <Sheet
           key={`${source}-${number}`}
@@ -102,8 +102,13 @@ function Sheet({ pdf, number, fields, current }: SheetProps): ReactElement {
   };
 
   return (
-    <div className="sheet">
-      <canvas ref={canvas} role="img" aria-label={`Page ${number} of your form`} />
+    <div className="sheet bg-card">
+      <canvas
+        className="block h-auto w-full"
+        ref={canvas}
+        role="img"
+        aria-label={`Page ${number} of your form`}
+      />
       {viewport &&
         fields.map((field) => (
           <Mark key={field.id} field={field} current={field.id === current} place={place} />

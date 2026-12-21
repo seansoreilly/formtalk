@@ -13,12 +13,21 @@
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.94.0",
     "pdfjs-dist": "^6.5.438",
+    "radix-ui": "^1.9.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "shadcn": "^4.24.1",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

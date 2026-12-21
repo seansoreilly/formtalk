@@ -1,0 +1,169 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* The shadcn skill is full of example class names. */
+@source not "../.claude";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Pastels are only ever backgrounds. Text and controls use the deep colours, so everything stays readable. */
+:root {
+  --background: #f7f4fd;
+  --foreground: #242439;
+  --card: #ffffff;
+  --card-foreground: #242439;
+  --primary: #5740a1;
+  --primary-foreground: #ffffff;
+  --secondary: #e6dafe;
+  --secondary-foreground: #242439;
+  --muted: #f0eafc;
+  --muted-foreground: #505065;
+  --destructive: #9e2c2c;
+  --border: #d3c8ec;
+  --input: #797696;
+  --ring: #5740a1;
+  --answered: #c3f1dc;
+  --asking: #fbebb2;
+  --attention: #ffd8c6;
+  --radius: 0.75rem;
+}
+
+:root[data-contrast="high"] {
+  --background: #ffffff;
+  --foreground: #000000;
+  --card-foreground: #000000;
+  --primary: #00108a;
+  --secondary: #ffffff;
+  --secondary-foreground: #000000;
+  --muted: #ffffff;
+  --muted-foreground: #000000;
+  --destructive: #8a0000;
+  --border: #000000;
+  --input: #000000;
+  --ring: #00108a;
+  --answered: #ffffff;
+  --asking: #ffee00;
+  --attention: #ffffff;
+}
+
+@theme inline {
+  --breakpoint-desk: 56rem;
+  --font-sans: "Atkinson Hyperlegible", Verdana, sans-serif;
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-answered: var(--answered);
+  --color-asking: var(--asking);
+  --color-attention: var(--attention);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.6);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  /* Everything is sized in rem, so this makes the whole app a little larger. */
+  html {
+    @apply font-sans;
+    font-size: 112.5%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Outside any layer, so no component can hide where the keyboard is. */
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Answers drawn over the PDF. Sizes follow the width of the page. */
+.sheet {
+  position: relative;
+  container-type: inline-size;
+}
+
+.mark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  padding: 0 0.4cqw;
+  color: var(--primary);
+  font-size: 1.95cqw;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.mark span {
+  overflow: hidden;
+  max-height: 100%;
+  animation: write 0.45s ease-out;
+}
+
+.mark-current {
+  background: color-mix(in srgb, var(--asking) 80%, transparent);
+  outline: 2px solid var(--foreground);
+}
+
+.mark-invalid {
+  outline: 2px solid var(--destructive);
+}
+
+@keyframes write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  .mark span {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Windows high contrast drops background colours, which is all the switch is made of. */
+@media (forced-colors: active) {
+  [data-slot="switch"] {
+    border-color: ButtonText;
+  }
+
+  [data-slot="switch-thumb"] {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  [data-slot="switch"][data-state="checked"] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}

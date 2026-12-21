@@ -1,4 +1,8 @@
+import { ArrowRightIcon, CheckIcon, CircleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactElement, useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { Field, Form } from "./api";
 
 const STATUS: Record<Field["status"], string> = {
@@ -7,6 +11,14 @@ const STATUS: Record<Field["status"], string> = {
   invalid: "Needs another go",
   skipped: "Skipped",
   confirmed: "Checked",
+};
+
+const ROW: Record<Field["status"], string> = {
+  empty: "",
+  answered: "bg-answered",
+  invalid: "bg-attention",
+  skipped: "",
+  confirmed: "bg-answered",
 };
 
 interface Props {
@@ -18,20 +30,28 @@ interface Props {
 /** Every question, grouped as on the form. Answers can be edited when `onSave` is given. */
 export function Fields({ form, current, onSave }: Props): ReactElement {
   return (
-    <div className="fields">
+    <div className="grid gap-5">
       {form.sections.map((section) => {
         const fields = form.fields.filter((f) => f.section === section.id);
         return (
           <section key={section.id}>
-            <h3>{section.title}</h3>
-            <ul>
+            <h3 className="mb-2 text-lg font-bold">{section.title}</h3>
+            <ul className="grid gap-1.5">
               {fields.map((field) => (
                 <li
                   key={field.id}
-                  className={`field field-${field.status}`}
+                  className={
+                    onSave
+                      ? "py-1"
+                      : `rounded-lg px-3 py-1.5 ${field.id === current ? "bg-asking outline-2 outline-foreground" : ROW[field.status]}`
+                  }
                   aria-current={field.id === current ? "step" : undefined}
                 >
-                  {onSave ? <Editor field={field} onSave={onSave} /> : <Answer field={field} />}
+                  {onSave ? (
+                    <Editor field={field} onSave={onSave} />
+                  ) : (
+                    <Answer field={field} current={field.id === current} />
+                  )}
                 </li>
               ))}
             </ul>
@@ -42,19 +62,36 @@ export function Fields({ form, current, onSave }: Props): ReactElement {
   );
 }
 
-function Answer({ field }: { field: Field }): ReactElement {
+function Answer({ field, current }: { field: Field; current: boolean }): ReactElement {
+  const invalid = field.status === "invalid";
+  const Icon = current
+    ? ArrowRightIcon
+    : invalid
+      ? CircleAlertIcon
+      : field.value
+        ? CheckIcon
+        : null;
+  const tone = invalid && !current ? "font-bold text-destructive" : "";
   return (
-    <>
-      <span className="tick" aria-hidden="true">
-        {field.value ? "✓" : ""}
+    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1.2fr)] gap-2">
+      <span className={`flex h-[1.5em] items-center ${tone}`} aria-hidden="true">
+        {Icon && <Icon className="size-5" strokeWidth={3} />}
       </span>
-      <span className="field-label">
+      <span>
         {field.label}
-        {!field.required && <small> optional</small>}
+        {!field.required && <Optional />}
       </span>
-      <span className="field-value">{field.value ?? STATUS[field.status]}</span>
-    </>
+      <span
+        className={`wrap-anywhere ${tone || (field.value || current ? "font-bold" : "text-muted-foreground")}`}
+      >
+        {field.value ?? (current && !invalid ? "Answering now" : STATUS[field.status])}
+      </span>
+    </div>
   );
+}
+
+function Optional(): ReactElement {
+  return <small className="text-sm font-normal text-muted-foreground"> optional</small>;
 }
 
 interface EditorProps {
@@ -94,38 +131,43 @@ function Editor({ field, onSave }: EditorProps): ReactElement {
 
   return (
     <form
-      className="editor"
+      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-x-3 gap-y-1"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         void save(value);
       }}
     >
-      <label htmlFor={id}>
+      <Label htmlFor={id} className="inline">
         {field.label}
-        {!field.required && <small> optional</small>}
-      </label>
+        {!field.required && <Optional />}
+      </Label>
       {options ? (
-        <select
+        <NativeSelect
+          className="w-full"
           {...shared}
           onChange={(e) => {
             setValue(e.target.value);
             void save(e.target.value);
           }}
         >
-          <option value="">Choose one</option>
+          <NativeSelectOption value="">Choose one</NativeSelectOption>
           {options.map((option) => (
-            <option key={option}>{option}</option>
+            <NativeSelectOption key={option}>{option}</NativeSelectOption>
           ))}
-        </select>
+        </NativeSelect>
       ) : (
-        <input
+        <Input
           {...shared}
           autoComplete="off"
           onChange={(e) => setValue(e.target.value)}
           onBlur={() => void save(value)}
         />
       )}
-      <span id={`${id}-note`} className={error || missing ? "note note-bad" : "note"} role="status">
+      <span
+        id={`${id}-note`}
+        className={`col-start-2 text-sm ${error || missing ? "font-bold text-destructive" : "text-muted-foreground"}`}
+        role="status"
+      >
         {error ||
           (missing ? "This needs an answer before you can download." : STATUS[field.status])}
       </span>

@@ -1,8 +1,16 @@
+import { DownloadIcon, MicIcon, MicOffIcon, SendIcon, SquareIcon, UploadIcon } from "lucide-react";
 import { type FormEvent, type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 import * as api from "./api";
 import { Call } from "./call";
 import { addCaption, endTurn, type Line } from "./captions";
 import { Fields } from "./Fields";
+import { Notice } from "./Notice";
 import { PageView } from "./PageView";
 import { recall, remember } from "./storage";
 
@@ -46,17 +54,13 @@ export function App(): ReactElement {
 
   return (
     <>
-      <header>
-        <strong className="brand">FormTalk</strong>
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 desk:px-9">
+        <strong className="text-2xl text-primary">FormTalk</strong>
         <p>Demo only. Use made-up details.</p>
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={contrast}
-            onChange={(e) => setContrast(e.target.checked)}
-          />
-          High contrast
-        </label>
+        <div className="flex items-center gap-3 desk:ml-auto">
+          <Switch id="contrast" checked={contrast} onCheckedChange={setContrast} />
+          <Label htmlFor="contrast">High contrast</Label>
+        </div>
       </header>
       {view ? (
         <Workspace
@@ -70,19 +74,17 @@ export function App(): ReactElement {
           }}
         />
       ) : saved ? (
-        <main className="start">
+        <main className="mx-auto grid max-w-3xl gap-4 p-6">
           {stuck ? (
             <>
-              <p className="notice notice-bad" role="alert">
-                Your form didn't open. {stuck}
-              </p>
-              <div className="buttons">
-                <button type="button" onClick={restore}>
+              <Notice bad>Your form didn't open. {stuck}</Notice>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="outline" type="button" onClick={restore}>
                   Try again
-                </button>
-                <button type="button" onClick={forget}>
+                </Button>
+                <Button variant="outline" type="button" onClick={forget}>
                   Start another form
-                </button>
+                </Button>
               </div>
             </>
           ) : (
@@ -125,18 +127,20 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
   };
 
   return (
-    <main className="start">
-      <div className="start-words">
-        <h1>Say it. We’ll write it on the form.</h1>
+    <main className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-8 px-4 py-6 desk:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] desk:px-9 desk:py-14">
+      <div className="grid gap-4 text-xl">
+        <h1 className="mb-2 text-[clamp(2.25rem,4.6vw,4rem)] leading-[1.02] font-bold tracking-tight text-balance">
+          Say it. We’ll write it on the form.
+        </h1>
         <p>
           Give FormTalk a PDF form. It asks you each question out loud, checks your answers, and
           hands back the same form, filled in.
         </p>
         <p>Not sure what a question means? Just ask. The answer comes from the form's own notes.</p>
         {settings?.access_code && (
-          <div className="type">
-            <label htmlFor="code">Access code</label>
-            <input
+          <div className="grid gap-1.5">
+            <Label htmlFor="code">Access code</Label>
+            <Input
               id="code"
               value={code}
               autoComplete="off"
@@ -144,26 +148,28 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
             />
           </div>
         )}
-        <div className="samples">
+        <div className="flex flex-wrap items-center gap-3 text-base">
           <p>No form handy?</p>
-          <button
+          <Button
+            variant="outline"
             type="button"
             disabled={locked}
             onClick={() => void open(api.sample("patient-registration.pdf"))}
           >
             Use the sample patient form
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="outline"
             type="button"
             disabled={locked}
             onClick={() => void open(api.sample("insurance-claim-scanned.pdf"))}
           >
             Use the sample scanned claim
-          </button>
+          </Button>
         </div>
       </div>
       <label
-        className={`drop ${over ? "drop-over" : ""}`}
+        className={`relative flex min-h-48 w-full cursor-pointer flex-col justify-end gap-1 rounded-xl border-2 border-dashed border-primary p-7 shadow-lg shadow-primary/10 transition-colors focus-within:outline-3 focus-within:outline-offset-3 focus-within:outline-ring hover:bg-secondary desk:min-h-[min(26rem,62vh)] ${over ? "bg-secondary" : "bg-card"}`}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -176,23 +182,27 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
           if (file) void open(file);
         }}
       >
-        <span className="specimen" aria-hidden="true">
+        <span className="mb-auto grid gap-2.5" aria-hidden="true">
           {[
             ["Full name", "Jane Citizen"],
             ["Date of birth", "03/03/1985"],
             ["State", "NSW"],
           ].map(([label, answer]) => (
-            <span key={label}>
+            <span key={label} className="grid grid-cols-[8rem_1fr] items-center">
               {label}
-              <b>{answer}</b>
+              <b className="rounded-md bg-answered px-3 py-1.5">{answer}</b>
             </span>
           ))}
         </span>
-        <span className="drop-title">{busy ? "Opening your form…" : "Choose a PDF form"}</span>
+        <span className="mt-6 flex items-center gap-3 text-3xl font-bold text-primary">
+          <UploadIcon className="size-7 shrink-0" aria-hidden="true" />
+          {busy ? "Opening your form…" : "Choose a PDF form"}
+        </span>
         <span>
           or drop it here. Up to {settings?.max_mb ?? 10} MB and {settings?.max_pages ?? 10} pages.
         </span>
         <input
+          className="pointer-events-none absolute inset-0 size-full opacity-0"
           type="file"
           accept="application/pdf"
           disabled={locked}
@@ -205,9 +215,9 @@ function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
         />
       </label>
       {error && (
-        <p className="notice notice-bad" role="alert">
-          {error}
-        </p>
+        <div className="desk:col-span-2">
+          <Notice bad>{error}</Notice>
+        </div>
       )}
     </main>
   );
@@ -387,8 +397,8 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   const user = lines.findLast((l) => l.who === "user");
 
   return (
-    <main className="workspace">
-      <div className="paper">
+    <main className="grid items-start gap-8 px-4 pt-2 pb-12 desk:grid-cols-[minmax(0,1.15fr)_minmax(22rem,1fr)] desk:px-9">
+      <div className="paper overflow-auto rounded-xl bg-card shadow-lg shadow-primary/10 ring-1 ring-border desk:sticky desk:top-4 desk:max-h-[calc(100vh-2rem)]">
         <PageView
           source={finished ?? `${api.path(id)}/original`}
           fields={form.fields}
@@ -396,117 +406,159 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
           marks={!finished}
         />
       </div>
-      <div className="desk">
-        <div className="desk-head">
-          <h1 ref={title} tabIndex={-1}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 wrap-break-word max-desk:order-first">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h1 className="text-3xl font-bold" ref={title} tabIndex={-1}>
             {form.title}
           </h1>
-          <button type="button" className="quiet" onClick={onLeave}>
+          <Button type="button" variant="link" className="px-0" onClick={onLeave}>
             Close and delete this form
-          </button>
+          </Button>
         </div>
         {notices.map((notice) => (
-          <p key={notice} className="notice">
-            {notice}
-          </p>
+          <Notice key={notice}>{notice}</Notice>
         ))}
         {gone && (
-          <div className="notice notice-bad" role="alert">
+          <Notice bad>
             <p>This form has been deleted from the server. Forms are kept for 30 minutes.</p>
-            <button type="button" onClick={onLeave}>
+            <Button type="button" variant="outline" onClick={onLeave}>
               Choose a form again
-            </button>
-          </div>
+            </Button>
+          </Notice>
         )}
-        {problem && !gone && (
-          <p className="notice notice-bad" role="alert">
-            {problem}
-          </p>
-        )}
+        {problem && !gone && <Notice bad>{problem}</Notice>}
 
         {/* The call goes on during the review, so people can hear and stop it. */}
         {(stage === "talk" || call) && (
-          <section className="talk" aria-label="Conversation">
-            {call ? (
-              <>
-                <div className="captions" ref={captions} tabIndex={-1}>
-                  <p className="caption-user">{user ? `You: ${user.text}` : ""}</p>
-                  <p className="caption-agent">{agent?.text ?? "Connecting…"}</p>
-                  {/* Screen readers hear whole sentences rather than fragments. */}
-                  <p className="visually-hidden" aria-live="polite">
-                    {agent?.done ? agent.text : ""}
-                  </p>
-                </div>
-                <form className="type" onSubmit={send}>
-                  <label htmlFor="typed">Type instead</label>
-                  <input
-                    id="typed"
-                    ref={typing}
-                    value={typed}
-                    autoComplete="off"
-                    onChange={(e) => setTyped(e.target.value)}
-                  />
-                  <button type="submit" disabled={!live}>
-                    Send
-                  </button>
-                </form>
-                <div className="buttons">
-                  {settings?.practice ? null : noMicrophone ? (
-                    <button type="button" onClick={() => listen(call)}>
-                      Try the microphone again
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-pressed={muted}
-                      onClick={() => {
-                        call.mute(!muted);
-                        setMuted(!muted);
-                      }}
+          <section aria-label="Conversation">
+            <Card className="bg-secondary">
+              <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
+                {call ? (
+                  <>
+                    <div
+                      className="flex min-h-44 flex-col justify-end gap-3 wrap-anywhere"
+                      ref={captions}
+                      tabIndex={-1}
                     >
-                      Mute microphone
-                    </button>
-                  )}
-                  <button type="button" onClick={() => call.end()}>
-                    Stop talking
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                {settings?.practice && (
-                  <p className="notice">
-                    Practice mode: a scripted helper is standing in for the voice agent, so type
-                    your answers.
-                  </p>
+                      {user && (
+                        <p className="max-w-[85%] self-end rounded-xl rounded-br-sm bg-card px-4 py-2 ring-1 ring-border">
+                          You: {user.text}
+                        </p>
+                      )}
+                      <p className="max-h-56 overflow-auto text-[clamp(1.5rem,2.4vw,2rem)] leading-tight">
+                        {agent?.text ?? "Connecting…"}
+                      </p>
+                      {/* Screen readers hear whole sentences rather than fragments. */}
+                      <p className="sr-only" aria-live="polite">
+                        {agent?.done ? agent.text : ""}
+                      </p>
+                    </div>
+                    <form className="grid gap-1.5" onSubmit={send}>
+                      <Label htmlFor="typed">Type instead</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          id="typed"
+                          ref={typing}
+                          value={typed}
+                          autoComplete="off"
+                          onChange={(e) => setTyped(e.target.value)}
+                        />
+                        <Button type="submit" disabled={!live}>
+                          <SendIcon data-icon="inline-start" aria-hidden="true" />
+                          Send
+                        </Button>
+                      </div>
+                    </form>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {settings?.practice ? null : noMicrophone ? (
+                        <Button variant="outline" type="button" onClick={() => listen(call)}>
+                          Try the microphone again
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant={muted ? "default" : "outline"}
+                          aria-pressed={muted}
+                          onClick={() => {
+                            call.mute(!muted);
+                            setMuted(!muted);
+                          }}
+                        >
+                          {muted ? (
+                            <MicOffIcon data-icon="inline-start" aria-hidden="true" />
+                          ) : (
+                            <MicIcon data-icon="inline-start" aria-hidden="true" />
+                          )}
+                          Mute microphone
+                        </Button>
+                      )}
+                      <Button variant="outline" type="button" onClick={() => call.end()}>
+                        <SquareIcon
+                          className="fill-current"
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />
+                        Stop talking
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {settings?.practice && (
+                      <Notice>
+                        Practice mode: a scripted helper is standing in for the voice agent, so type
+                        your answers.
+                      </Notice>
+                    )}
+                    <Button
+                      type="button"
+                      ref={starter}
+                      size="lg"
+                      className="justify-self-start"
+                      disabled={reading || form.fields.length === 0}
+                      onClick={start}
+                    >
+                      <MicIcon data-icon="inline-start" aria-hidden="true" />
+                      {reading
+                        ? "Reading your form…"
+                        : answered > 0
+                          ? "Keep talking"
+                          : "Start talking"}
+                    </Button>
+                  </>
                 )}
-                <button
-                  type="button"
-                  ref={starter}
-                  className="primary"
-                  disabled={reading || form.fields.length === 0}
-                  onClick={start}
-                >
-                  {reading ? "Reading your form…" : answered > 0 ? "Keep talking" : "Start talking"}
-                </button>
-              </>
-            )}
+              </CardContent>
+            </Card>
           </section>
         )}
 
-        <div className="progress">
-          <h2 ref={answers} tabIndex={-1}>
-            {stage === "talk" ? "Your answers" : "Check your answers"}
-          </h2>
-          <p>
-            {answered} of {form.fields.length} answered
-          </p>
-        </div>
-        <Fields form={form} current={current} onSave={stage === "talk" ? null : save} />
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+              <CardTitle>
+                <h2 ref={answers} tabIndex={-1}>
+                  {stage === "talk" ? "Your answers" : "Check your answers"}
+                </h2>
+              </CardTitle>
+              <p>
+                {answered} of {form.fields.length} answered
+              </p>
+            </div>
+            {/* The words above say the same. Some screen readers beep at every step of a bar. */}
+            <Progress
+              aria-hidden="true"
+              value={(answered / Math.max(form.fields.length, 1)) * 100}
+            />
+          </CardHeader>
+          <CardContent>
+            <Fields form={form} current={current} onSave={stage === "talk" ? null : save} />
+          </CardContent>
+        </Card>
 
-        <div className="finish">
+        <div className="flex flex-wrap items-center gap-3">
           {stage === "talk" ? (
-            <button
+            <Button
+              variant="outline"
               type="button"
               disabled={reading || form.fields.length === 0}
               onClick={(e) => {
@@ -517,23 +569,25 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
               }}
             >
               Check answers
-            </button>
+            </Button>
           ) : (
             <>
-              <button
+              <Button
                 type="button"
-                className="primary"
+                size="lg"
                 disabled={missing > 0 || gone}
                 onClick={() => void download()}
               >
+                <DownloadIcon data-icon="inline-start" aria-hidden="true" />
                 Download filled form
-              </button>
+              </Button>
               {missing > 0 && (
                 <p>
                   {missing} {missing === 1 ? "answer is" : "answers are"} still needed.
                 </p>
               )}
-              <button
+              <Button
+                variant="outline"
                 type="button"
                 onClick={() => {
                   setFinished(null);
@@ -541,11 +595,11 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
                 }}
               >
                 Go back to talking
-              </button>
+              </Button>
               {stage === "done" && (
-                <button type="button" onClick={onLeave}>
+                <Button variant="outline" type="button" onClick={onLeave}>
                   Start another form
-                </button>
+                </Button>
               )}
               <p role="status">
                 {stage === "done" ? "Your filled form is in your downloads." : ""}

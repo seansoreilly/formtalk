@@ -1,4 +1,6 @@
 import { Component, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Notice } from "./Notice";
 import { recall } from "./storage";
 
 interface Props {
@@ -16,14 +18,14 @@ export class Safety extends Component<Props, { broken: boolean }> {
   override render(): ReactNode {
     if (!this.state.broken) return this.props.children;
     return (
-      <main className="start">
-        <p className="notice notice-bad" role="alert">
+      <main className="mx-auto grid max-w-3xl justify-items-start gap-4 p-6">
+        <Notice bad>
           Something went wrong on this page.{" "}
           {recall("formtalk-form") && "Your answers are still saved."}
-        </p>
-        <button type="button" onClick={() => location.reload()}>
+        </Notice>
+        <Button type="button" onClick={() => location.reload()}>
           Reload
-        </button>
+        </Button>
       </main>
     );
   }
