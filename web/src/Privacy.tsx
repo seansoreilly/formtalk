@@ -146,6 +146,19 @@ export function PrivacyText({ settings }: { settings: api.Settings | null }): Re
         </List>
       </Part>
 
+      <Part title="Questions">
+        <p>
+          Email{" "}
+          <a
+            className="text-primary underline underline-offset-4 hover:text-foreground"
+            href="mailto:sean@stepthrough.au"
+          >
+            sean@stepthrough.au
+          </a>{" "}
+          if you have a question about how FormTalk handles your data.
+        </p>
+      </Part>
+
       <Part title="Where this comes from">
         <p>
           What FormTalk does is taken from its code. What Google and Microsoft do is taken from
