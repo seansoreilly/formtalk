@@ -1,0 +1,83 @@
+//! Pure validation and normalisation of spoken or typed answers.
+
+mod dates;
+mod digits;
+mod words;
+
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldType {
+    Text,
+    Date,
+    Email,
+    Phone,
+    Postcode,
+    Medicare,
+    MedicareIrn,
+    State,
+    YesNo,
+    Choice,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rules {
+    pub not_future: bool,
+    pub min_age: Option<i16>,
+    pub max_age: Option<i16>,
+    pub max_length: Option<usize>,
+    pub options: Vec<String>,
+}
+
+/// A short reason the agent can say aloud. It never repeats the user's answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Invalid {
+    pub reason: String,
+}
+
+impl Invalid {
+    fn new(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+        }
+    }
+}
+
+pub type Validated = Result<String, Invalid>;
+
+const DEFAULT_MAX_LENGTH: usize = 500;
+
+/// Validates `input` and returns its normalised form. `today` is passed in to keep this pure.
+pub fn validate(kind: FieldType, rules: &Rules, input: &str, today: Date) -> Validated {
+    let input = input.split_whitespace().collect::<Vec<_>>().join(" ");
+    if input.is_empty() {
+        return Err(Invalid::new("I didn't get an answer for that."));
+    }
+    if input.chars().count() > rules.max_length.unwrap_or(DEFAULT_MAX_LENGTH) {
+        return Err(Invalid::new("That answer is too long for the form."));
+    }
+    match kind {
+        FieldType::Text => Ok(input),
+        FieldType::Date => dates::validate(rules, &input, today),
+        FieldType::Email => words::email(&input),
+        FieldType::Phone => digits::phone(&input),
+        FieldType::Postcode => digits::postcode(&input),
+        FieldType::Medicare => digits::medicare(&input),
+        FieldType::MedicareIrn => digits::irn(&input),
+        FieldType::State => words::state(&input),
+        FieldType::YesNo => words::yes_no(&input),
+        FieldType::Choice => words::choice(&rules.options, &input),
+    }
+}
+
+fn tokens(input: &str) -> Vec<String> {
+    input
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(String::from)
+        .collect()
+}
