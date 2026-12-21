@@ -41,6 +41,6 @@ variable "document_sku" {
 
 variable "image" {
   type        = string
-  description = "Full image address. Leave empty for the first apply."
+  description = "Image address, such as ghcr.io/OWNER/formtalk:COMMIT. Leave empty for the first apply."
   default     = null
 }

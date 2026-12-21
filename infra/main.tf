@@ -30,13 +30,6 @@ resource "azurerm_resource_group" "main" {
   location = var.location
 }
 
-resource "azurerm_container_registry" "main" {
-  name                = "acr${local.unique}"
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
-  sku                 = "Basic"
-}
-
 resource "azurerm_cognitive_account" "documents" {
   name                  = "di-${local.unique}"
   resource_group_name   = azurerm_resource_group.main.name
@@ -50,12 +43,6 @@ resource "azurerm_user_assigned_identity" "app" {
   name                = "id-${var.name}"
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
-}
-
-resource "azurerm_role_assignment" "pull" {
-  scope                = azurerm_container_registry.main.id
-  role_definition_name = "AcrPull"
-  principal_id         = azurerm_user_assigned_identity.app.principal_id
 }
 
 # Secret values are added by hand, so they never enter Terraform state.
@@ -100,6 +87,12 @@ resource "azurerm_container_app_environment" "main" {
   resource_group_name        = azurerm_resource_group.main.name
   location                   = azurerm_resource_group.main.location
   log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+
+  # Azure adds this by itself. Without it here, every plan tries to remove it.
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 # Created once the image and the secrets exist. See README.
@@ -109,15 +102,11 @@ resource "azurerm_container_app" "main" {
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
 
   identity {
     type         = "UserAssigned"
     identity_ids = [azurerm_user_assigned_identity.app.id]
-  }
-
-  registry {
-    server   = azurerm_container_registry.main.login_server
-    identity = azurerm_user_assigned_identity.app.id
   }
 
   dynamic "secret" {
@@ -181,5 +170,5 @@ resource "azurerm_container_app" "main" {
     }
   }
 
-  depends_on = [azurerm_role_assignment.pull, azurerm_role_assignment.read_secrets]
+  depends_on = [azurerm_role_assignment.read_secrets]
 }

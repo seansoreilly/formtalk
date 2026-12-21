@@ -99,9 +99,9 @@ Until Gemini runs under an agreement that covers health information, the start p
 
 ## Deploy to Azure
 
-`infra/` creates a container registry, Container Apps, Key Vault, Application Insights and Document Intelligence. The registry has a fixed monthly cost even when nothing is running. Set `document_location` if Document Intelligence isn't offered in your region.
+`infra/` creates Container Apps, Key Vault, Application Insights and Document Intelligence. CI publishes the image to GitHub's container registry for every commit to `main`, so there is no registry to pay for. The app scales to zero when nobody is using it, so the first visit after a quiet spell takes about 20 seconds. Set `document_location` if Document Intelligence isn't offered in your region.
 
 1. Run `terraform apply` with your `subscription_id` and a `suffix`.
 2. Add `gemini-api-key`, `di-key` and `access-code` to the Key Vault it created.
-3. Build the image and push it to the registry.
-4. Run `terraform apply` again with `image` set to the image's full address.
+3. Make the `formtalk` package public in your GitHub package settings, so Azure can pull it without a password.
+4. Run `terraform apply` again with `image` set to `ghcr.io/OWNER/formtalk:COMMIT`, where COMMIT is the first 7 characters of a commit on `main`.
