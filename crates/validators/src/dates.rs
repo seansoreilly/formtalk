@@ -46,7 +46,12 @@ pub fn month_year(rules: &Rules, input: &str, today: Date) -> Validated {
     if !(1..=12).contains(&m) {
         return Err(Invalid::new("A month is a number from 1 to 12."));
     }
-    let y = year(rest, rules, today).ok_or_else(bad)?;
+    // On a card, "27" can only mean 2027.
+    let short = match rest {
+        [w] if w.len() == 2 => w.parse::<i16>().ok().map(|n| 2000 + n),
+        _ => None,
+    };
+    let y = short.or_else(|| year(rest, rules, today)).ok_or_else(bad)?;
     Ok(format!("{m:02}/{y:04}"))
 }
 

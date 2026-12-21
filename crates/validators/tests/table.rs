@@ -607,7 +607,7 @@ fn months_and_years() {
             ("may twenty thirty", "05/2030"),
             ("it's 11 2029", "11/2029"),
         ],
-        &["13/2099", "0/2030", "May", "2030", "3 May 2030", "05/30"],
+        &["13/2099", "0/2030", "May", "2030", "3 May 2030"],
     );
 }
 
@@ -627,4 +627,14 @@ fn overseas_phones_and_day_first_dates() {
     assert!(short.contains("9 digits"), "{short}");
     let american = check(T::Date, &r, "12/25/1985").unwrap_err();
     assert!(american.contains("day first"), "{american}");
+}
+
+#[test]
+fn card_expiry_with_a_short_year() {
+    table(
+        T::Expiry,
+        &Rules::default(),
+        &[("3/27", "03/2027"), ("march 27", "03/2027")],
+        &["3/7"],
+    );
 }

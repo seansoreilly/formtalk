@@ -112,6 +112,10 @@ function Start({ settings, code, returning, onCode, onReady }: StartProps): Reac
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const problem = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) problem.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
   useEffect(() => {
     if (returning) heading.current?.focus();
   }, [returning]);
@@ -226,7 +230,8 @@ function Start({ settings, code, returning, onCode, onReady }: StartProps): Reac
       </label>
       <Sharing settings={settings} />
       {error && (
-        <div className="desk:col-span-2">
+        // On a phone the drop zone pushes this below the screen, so bring it into view.
+        <div className="desk:col-span-2" ref={problem}>
           <Notice bad>{error}</Notice>
         </div>
       )}
