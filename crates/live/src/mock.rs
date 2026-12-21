@@ -10,7 +10,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::{WebSocketStream, accept_async, tungstenite::Message};
 
 /// Text that makes the mock drop the connection, to exercise resumption.
-pub const DROP: &str = "[drop connection]";
+pub const DROP: &str = "please drop the connection";
 
 /// Starts the mock on a free local port and returns its base address.
 pub async fn start() -> std::io::Result<String> {

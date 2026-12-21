@@ -35,6 +35,10 @@ pub fn email(input: &str) -> Validated {
 }
 
 pub fn state(input: &str) -> Validated {
+    state_code(input).map(String::from).ok_or_else(|| Invalid::new("I need an Australian state or territory."))
+}
+
+fn state_code(input: &str) -> Option<&'static str> {
     let code = match tokens(input).join(" ").as_str() {
         "nsw" | "n s w" | "new south wales" => "NSW",
         "vic" | "victoria" => "VIC",
@@ -44,9 +48,9 @@ pub fn state(input: &str) -> Validated {
         "tas" | "tasmania" => "TAS",
         "act" | "a c t" | "australian capital territory" => "ACT",
         "nt" | "n t" | "northern territory" => "NT",
-        _ => return Err(Invalid::new("I need an Australian state or territory.")),
+        _ => return None,
     };
-    Ok(code.into())
+    Some(code)
 }
 
 pub fn yes_no(input: &str) -> Validated {
@@ -66,6 +70,12 @@ pub fn choice(options: &[String], input: &str) -> Validated {
     let phrase = said.join(" ");
     let normal = |o: &String| tokens(o).join(" ");
     if let Some(o) = options.iter().find(|o| normal(o) == phrase) {
+        return Ok(o.clone());
+    }
+    // Lists often hold "NSW" when people say "New South Wales", or the reverse.
+    if let Some(code) = state_code(input)
+        && let Some(o) = options.iter().find(|o| state_code(o) == Some(code))
+    {
         return Ok(o.clone());
     }
     let negated = said
