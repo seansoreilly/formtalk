@@ -50,6 +50,7 @@ flowchart LR
 - **Questions about the form are answered from its own notes,** with the page number.
 - **An access code can guard the demo.** It's needed to upload a form, and only an uploaded form can start a call.
 - **Forms live in memory only,** for up to 30 minutes. Logs contain field names and results, never answers.
+- **`/privacy` tells users how their data is handled,** including what Google and Microsoft keep. If you change what is stored, logged or sent, change `web/src/Privacy.tsx` too.
 
 | Crate | Job |
 |---|---|
