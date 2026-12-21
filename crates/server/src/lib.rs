@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 use state::{App, Session, lock};
 
-const CONTENT_POLICY: &str = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; \
+const CONTENT_POLICY: &str = "default-src 'self'; connect-src 'self' blob: ws: wss:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; \
      worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 pub struct Failure(StatusCode, String);
@@ -45,9 +45,11 @@ fn fail<T>(status: StatusCode, message: impl Into<String>) -> Result<T, Failure>
 type Shared = State<Arc<App>>;
 
 pub fn app(state: Arc<App>) -> Router {
-    let web = ServeDir::new(&state.config.web_dir).fallback(ServeFile::new(state.config.web_dir.join("index.html")));
+    let web = ServeDir::new(&state.config.web_dir)
+        .fallback(ServeFile::new(state.config.web_dir.join("index.html")));
     let samples = ServeDir::new(&state.config.samples_dir);
-    let fixed = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
+    let fixed =
+        |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     // Room for the multipart wrapper around the largest allowed file.
     let upload_limit = DefaultBodyLimit::max(state.config.max_bytes + 64 * 1024);
     Router::new()
@@ -59,7 +61,10 @@ pub fn app(state: Arc<App>) -> Router {
         .route("/api/forms/{id}/original", get(original))
         .route("/api/forms/{id}/filled", get(filled))
         .route("/api/forms/{id}/voice", get(call))
-        .route("/api/{*rest}", get(|| async { Failure(StatusCode::NOT_FOUND, "Not found.".into()) }))
+        .route(
+            "/api/{*rest}",
+            get(|| async { Failure(StatusCode::NOT_FOUND, "Not found.".into()) }),
+        )
         .nest_service("/samples", samples)
         .fallback_service(web)
         .layer(fixed(header::CONTENT_SECURITY_POLICY, CONTENT_POLICY))
@@ -83,13 +88,20 @@ fn view(session: &Session) -> Json<Value> {
 }
 
 fn find(app: &App, id: Uuid) -> Result<Arc<Session>, Failure> {
-    app.session(id).ok_or_else(|| Failure(StatusCode::NOT_FOUND, "This form has expired. Please upload it again.".into()))
+    app.session(id).ok_or_else(|| {
+        Failure(
+            StatusCode::NOT_FOUND,
+            "This form has expired. Please upload it again.".into(),
+        )
+    })
 }
 
 fn caller(app: &App, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
     let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
     // The last entry is the one our own proxy added.
-    let last = forwarded.and_then(|v| v.rsplit(',').next()).and_then(|v| v.trim().parse().ok());
+    let last = forwarded
+        .and_then(|v| v.rsplit(',').next())
+        .and_then(|v| v.trim().parse().ok());
     last.filter(|_| app.config.trust_proxy).unwrap_or(peer.ip())
 }
 
@@ -100,16 +112,29 @@ async fn upload(
     mut body: Multipart,
 ) -> Result<(StatusCode, Json<Value>), Failure> {
     if !app.allow_upload(caller(&app, &headers, peer)) {
-        return fail(StatusCode::TOO_MANY_REQUESTS, "You've uploaded a lot of forms. Please try again in ten minutes.");
+        return fail(
+            StatusCode::TOO_MANY_REQUESTS,
+            "You've uploaded a lot of forms. Please try again in ten minutes.",
+        );
     }
-    let too_big = || Failure(StatusCode::PAYLOAD_TOO_LARGE, format!("That file is over {} MB.", app.config.max_bytes / 1024 / 1024));
+    let too_big = || {
+        Failure(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "That file is over {} MB.",
+                app.config.max_bytes / 1024 / 1024
+            ),
+        )
+    };
     let mut pdf = None;
     while let Some(part) = body.next_field().await.map_err(|_| too_big())? {
         if part.name() == Some("file") {
             pdf = Some(part.bytes().await.map_err(|_| too_big())?.to_vec());
         }
     }
-    let Some(pdf) = pdf else { return fail(StatusCode::BAD_REQUEST, "Please choose a PDF file.") };
+    let Some(pdf) = pdf else {
+        return fail(StatusCode::BAD_REQUEST, "Please choose a PDF file.");
+    };
     if pdf.len() > app.config.max_bytes {
         return Err(too_big());
     }
@@ -123,7 +148,10 @@ async fn upload(
     match opened.await {
         Ok(Ok(session)) => Ok((StatusCode::CREATED, view(&session))),
         Ok(Err(error)) => fail(StatusCode::UNPROCESSABLE_ENTITY, error.to_string()),
-        Err(_) => fail(StatusCode::UNPROCESSABLE_ENTITY, "That file isn't a PDF I can read."),
+        Err(_) => fail(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "That file isn't a PDF I can read.",
+        ),
     }
 }
 
@@ -142,18 +170,29 @@ struct Edit {
     value: String,
 }
 
-async fn edit(State(app): Shared, Path((id, field)): Path<(Uuid, String)>, Json(edit): Json<Edit>) -> Result<Json<Value>, Failure> {
+async fn edit(
+    State(app): Shared,
+    Path((id, field)): Path<(Uuid, String)>,
+    Json(edit): Json<Edit>,
+) -> Result<Json<Value>, Failure> {
     let session = find(&app, id)?;
     let mut progress = lock(&session.progress);
     if progress.reading {
-        return fail(StatusCode::CONFLICT, "I'm still reading the form. Please try again in a moment.");
+        return fail(
+            StatusCode::CONFLICT,
+            "I'm still reading the form. Please try again in a moment.",
+        );
     }
     let Some(target) = progress.form.fields.iter_mut().find(|f| f.id == field) else {
         return fail(StatusCode::NOT_FOUND, "There is no such question.");
     };
     if edit.value.trim().is_empty() {
         target.value = None;
-        target.status = if target.required { Status::Empty } else { Status::Skipped };
+        target.status = if target.required {
+            Status::Empty
+        } else {
+            Status::Skipped
+        };
     } else {
         match tools::check(target, &edit.value) {
             Ok(value) => {
@@ -169,24 +208,37 @@ async fn edit(State(app): Shared, Path((id, field)): Path<(Uuid, String)>, Json(
 }
 
 fn pdf(bytes: Vec<u8>, name: &'static str) -> Response {
-    let headers = [(header::CONTENT_TYPE, "application/pdf"), (header::CONTENT_DISPOSITION, name), (header::CACHE_CONTROL, "no-store")];
+    let headers = [
+        (header::CONTENT_TYPE, "application/pdf"),
+        (header::CONTENT_DISPOSITION, name),
+        (header::CACHE_CONTROL, "no-store"),
+    ];
     (headers, bytes).into_response()
 }
 
 async fn original(State(app): Shared, Path(id): Path<Uuid>) -> Result<Response, Failure> {
-    Ok(pdf(find(&app, id)?.original.clone(), "inline; filename=\"original.pdf\""))
+    Ok(pdf(
+        find(&app, id)?.original.clone(),
+        "inline; filename=\"original.pdf\"",
+    ))
 }
 
 async fn filled(State(app): Shared, Path(id): Path<Uuid>) -> Result<Response, Failure> {
     let session = find(&app, id)?;
     let form = lock(&session.progress).form.clone();
     if !intake::complete(&form) {
-        return fail(StatusCode::CONFLICT, "Some required questions still need answers.");
+        return fail(
+            StatusCode::CONFLICT,
+            "Some required questions still need answers.",
+        );
     }
     let result = tokio::task::spawn_blocking(move || pdffill::fill(&session.original, &form)).await;
     let Ok(Ok(filled)) = result else {
         tracing::error!(session = %id, "could not fill the form");
-        return fail(StatusCode::INTERNAL_SERVER_ERROR, "I couldn't write your answers into this PDF.");
+        return fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "I couldn't write your answers into this PDF.",
+        );
     };
     let mut response = pdf(filled.pdf, "inline; filename=\"filled-form.pdf\"");
     if let Ok(ids) = HeaderValue::from_str(&filled.unsupported.join(",")) {
@@ -195,7 +247,13 @@ async fn filled(State(app): Shared, Path(id): Path<Uuid>) -> Result<Response, Fa
     Ok(response)
 }
 
-async fn call(State(app): Shared, Path(id): Path<Uuid>, ws: WebSocketUpgrade) -> Result<Response, Failure> {
+async fn call(
+    State(app): Shared,
+    Path(id): Path<Uuid>,
+    ws: WebSocketUpgrade,
+) -> Result<Response, Failure> {
     let session = find(&app, id)?;
-    Ok(ws.max_message_size(256 * 1024).on_upgrade(move |socket| voice::handle(socket, app, session)))
+    Ok(ws
+        .max_message_size(256 * 1024)
+        .on_upgrade(move |socket| voice::handle(socket, app, session)))
 }

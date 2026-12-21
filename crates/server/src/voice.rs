@@ -1,6 +1,9 @@
 //! Joins a browser to a voice session and runs the tools in between.
 
-use std::{sync::{Arc, atomic::Ordering}, time::{Duration, Instant}};
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::{Duration, Instant},
+};
 
 use axum::extract::ws::{Message, WebSocket};
 use live::{Event, Input, Session as Call, SessionConfig, ToolResult};
@@ -50,11 +53,17 @@ pub async fn handle(mut socket: WebSocket, app: Arc<App>, session: Arc<Session>)
 }
 
 async fn send(socket: &mut WebSocket, value: Value) -> Result<(), ()> {
-    socket.send(Message::Text(value.to_string().into())).await.map_err(drop)
+    socket
+        .send(Message::Text(value.to_string().into()))
+        .await
+        .map_err(drop)
 }
 
 async fn started(socket: &mut WebSocket) -> Option<String> {
-    let first = tokio::time::timeout(Duration::from_secs(10), socket.recv()).await.ok()??.ok()?;
+    let first = tokio::time::timeout(Duration::from_secs(10), socket.recv())
+        .await
+        .ok()??
+        .ok()?;
     match serde_json::from_str(first.to_text().ok()?).ok()? {
         FromBrowser::Start { code } => Some(code),
         _ => None,
@@ -65,9 +74,20 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-async fn talk(socket: &mut WebSocket, app: &App, session: &Arc<Session>) -> Result<&'static str, &'static str> {
-    let code = started(socket).await.ok_or("The call didn't start properly. Please try again.")?;
-    if app.config.access_code.as_ref().is_some_and(|wanted| !same(wanted, code.trim())) {
+async fn talk(
+    socket: &mut WebSocket,
+    app: &App,
+    session: &Arc<Session>,
+) -> Result<&'static str, &'static str> {
+    let code = started(socket)
+        .await
+        .ok_or("The call didn't start properly. Please try again.")?;
+    if app
+        .config
+        .access_code
+        .as_ref()
+        .is_some_and(|wanted| !same(wanted, code.trim()))
+    {
         // Slows down guessing.
         tokio::time::sleep(Duration::from_secs(1)).await;
         return Err("That access code isn't right.");
@@ -86,10 +106,17 @@ async fn talk(socket: &mut WebSocket, app: &App, session: &Arc<Session>) -> Resu
         return Err("This form is already in a call.");
     }
     let _in_call = InCall(session.clone());
-    let _slot = app.voice_slots.try_acquire().map_err(|_| "The demo is busy right now. Please try again in a few minutes.")?;
+    let _slot = app
+        .voice_slots
+        .try_acquire()
+        .map_err(|_| "The demo is busy right now. Please try again in a few minutes.")?;
 
     let mut call = connect(app, session, None).await?;
-    let resuming = lock(&session.progress).form.fields.iter().any(|f| f.value.is_some());
+    let resuming = lock(&session.progress)
+        .form
+        .fields
+        .iter()
+        .any(|f| f.value.is_some());
     let opening = if resuming {
         "[The user is back. Some answers are already saved. Check get_form_status, say welcome back and carry on.]"
     } else {
@@ -129,8 +156,20 @@ async fn talk(socket: &mut WebSocket, app: &App, session: &Arc<Session>) -> Resu
         };
         let sent = match event {
             Event::Audio(pcm) => socket.send(Message::Binary(pcm.into())).await.map_err(drop),
-            Event::UserSaid(text) => send(socket, json!({ "type": "caption", "who": "user", "text": text })).await,
-            Event::AgentSaid(text) => send(socket, json!({ "type": "caption", "who": "agent", "text": text })).await,
+            Event::UserSaid(text) => {
+                send(
+                    socket,
+                    json!({ "type": "caption", "who": "user", "text": text }),
+                )
+                .await
+            }
+            Event::AgentSaid(text) => {
+                send(
+                    socket,
+                    json!({ "type": "caption", "who": "agent", "text": text }),
+                )
+                .await
+            }
             Event::Interrupted => send(socket, json!({ "type": "interrupted" })).await,
             Event::TurnComplete => {
                 reconnects = 0;
@@ -150,7 +189,11 @@ async fn talk(socket: &mut WebSocket, app: &App, session: &Arc<Session>) -> Resu
                     for update in updates {
                         sent = sent.and(send(socket, update).await);
                     }
-                    results.push(ToolResult { id: c.id, name: c.name, response });
+                    results.push(ToolResult {
+                        id: c.id,
+                        name: c.name,
+                        response,
+                    });
                 }
                 let _ = call.input.send(Input::ToolResults(results)).await;
                 sent
@@ -158,7 +201,9 @@ async fn talk(socket: &mut WebSocket, app: &App, session: &Arc<Session>) -> Resu
             Event::GoingAway | Event::Closed => {
                 reconnects += 1;
                 if reconnects > MAX_RECONNECTS {
-                    return Err("I lost the connection. Your answers are saved, so you can start talking again.");
+                    return Err(
+                        "I lost the connection. Your answers are saved, so you can start talking again.",
+                    );
                 }
                 let dropped = event == Event::Closed;
                 tracing::info!(session = %session.id, reconnects, resuming = handle.is_some(), "reconnecting");
@@ -182,17 +227,29 @@ async fn talk(socket: &mut WebSocket, app: &App, session: &Arc<Session>) -> Resu
 
 /// Square brackets mark messages from the app, so typed text can't use them.
 fn typed(text: &str) -> Option<String> {
-    let text: String = text.chars().take(1000).map(|c| match c {
-        '[' => '(',
-        ']' => ')',
-        c => c,
-    }).collect();
+    let text: String = text
+        .chars()
+        .take(1000)
+        .map(|c| match c {
+            '[' => '(',
+            ']' => ')',
+            c => c,
+        })
+        .collect();
     (!text.trim().is_empty()).then(|| text.trim().to_owned())
 }
 
-async fn connect(app: &App, session: &Session, resume: Option<String>) -> Result<Call, &'static str> {
+async fn connect(
+    app: &App,
+    session: &Session,
+    resume: Option<String>,
+) -> Result<Call, &'static str> {
     let instructions = tools::instructions(&lock(&session.progress).form);
-    let config = SessionConfig { instructions, tools: tools::declarations(), resume };
+    let config = SessionConfig {
+        instructions,
+        tools: tools::declarations(),
+        resume,
+    };
     app.voice.connect(config).await.map_err(|error| {
         tracing::error!(%error, "could not start a voice session");
         "I couldn't reach the voice service. Please try again soon."
@@ -206,8 +263,15 @@ async fn execute(app: &App, session: &Session, name: &str, args: &Value) -> (Val
     let ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     // Field ids and results only. Answers are never logged.
     tracing::info!(session = %session.id, tool = name, ?fields, ok = outcome.ok(), ms, "tool call");
-    let mut updates = vec![json!({ "type": "tool", "name": name, "fields": fields, "ok": outcome.ok(), "ms": ms })];
-    updates.extend(outcome.changed.iter().map(|f| json!({ "type": "field", "field": f })));
+    let mut updates = vec![
+        json!({ "type": "tool", "name": name, "fields": fields, "ok": outcome.ok(), "ms": ms }),
+    ];
+    updates.extend(
+        outcome
+            .changed
+            .iter()
+            .map(|f| json!({ "type": "field", "field": f })),
+    );
     if outcome.finished {
         updates.push(json!({ "type": "review" }));
     }

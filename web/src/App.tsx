@@ -75,12 +75,29 @@ function Start({ settings, onReady }: StartProps): ReactElement {
   return (
     <main className="start">
       <div className="start-words">
-        <h1>Say it. We'll write it on the form.</h1>
+        <h1>Say it. We’ll write it on the form.</h1>
         <p>
           Give FormTalk a PDF form. It asks you each question out loud, checks your answers, and
           hands back the same form, filled in.
         </p>
         <p>Not sure what a question means? Just ask. The answer comes from the form's own notes.</p>
+        <div className="samples">
+          <p>No form handy?</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void open(api.sample("patient-registration.pdf"))}
+          >
+            Use the sample patient form
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void open(api.sample("insurance-claim-scanned.pdf"))}
+          >
+            Use the sample scanned claim
+          </button>
+        </div>
       </div>
       <label
         className={`drop ${over ? "drop-over" : ""}`}
@@ -96,6 +113,18 @@ function Start({ settings, onReady }: StartProps): ReactElement {
           if (file) void open(file);
         }}
       >
+        <span className="specimen" aria-hidden="true">
+          {[
+            ["Full name", "Jane Citizen"],
+            ["Date of birth", "03/03/1985"],
+            ["State", "NSW"],
+          ].map(([label, answer]) => (
+            <span key={label}>
+              {label}
+              <b>{answer}</b>
+            </span>
+          ))}
+        </span>
         <span className="drop-title">{busy ? "Opening your form…" : "Choose a PDF form"}</span>
         <span>
           or drop it here. Up to {settings?.max_mb ?? 10} MB and {settings?.max_pages ?? 10} pages.
@@ -110,23 +139,6 @@ function Start({ settings, onReady }: StartProps): ReactElement {
           }}
         />
       </label>
-      <div className="samples">
-        <p>No form handy?</p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void open(api.sample("patient-registration.pdf"))}
-        >
-          Use the sample patient form
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void open(api.sample("insurance-claim-scanned.pdf"))}
-        >
-          Use the sample scanned claim
-        </button>
-      </div>
       {error && (
         <p className="notice notice-bad" role="alert">
           {error}

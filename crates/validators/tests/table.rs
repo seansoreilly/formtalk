@@ -214,6 +214,14 @@ fn choices() {
         ],
         &["not male", "male or female", "blue", ""],
     );
-    let states = Rules { options: ["NSW", "VIC", "SA"].map(String::from).to_vec(), ..Rules::default() };
-    table(T::Choice, &states, &[("New South Wales", "NSW"), ("vic", "VIC")], &["Queensland"]);
+    let states = Rules {
+        options: ["NSW", "VIC", "SA"].map(String::from).to_vec(),
+        ..Rules::default()
+    };
+    table(
+        T::Choice,
+        &states,
+        &[("New South Wales", "NSW"), ("vic", "VIC")],
+        &["Queensland"],
+    );
 }

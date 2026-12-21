@@ -149,11 +149,11 @@ header {
   align-items: center;
   max-width: 76rem;
   margin: 0 auto;
-  padding: clamp(1.5rem, 7vh, 5rem) clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(1rem, 4vh, 4rem) clamp(1rem, 3vw, 2.5rem);
 }
 
 .start-words h1 {
-  font-size: clamp(2.5rem, 6vw, 4.75rem);
+  font-size: clamp(2.25rem, 4.6vw, 4rem);
   line-height: 1.02;
   letter-spacing: -0.02em;
   margin-bottom: 1.5rem;
@@ -167,12 +167,13 @@ header {
 }
 
 .drop {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   gap: 0.25rem;
-  aspect-ratio: 1 / 1.1;
-  max-height: 32rem;
+  min-height: min(26rem, 62vh);
   width: 100%;
   padding: 1.75rem;
   cursor: pointer;
@@ -191,19 +192,44 @@ header {
   outline-offset: 3px;
 }
 
+.specimen {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: auto;
+}
+
+.specimen > span {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  align-items: center;
+}
+
+.specimen b {
+  border: 1px solid var(--line);
+  color: var(--pen);
+  background: var(--paper);
+  padding: 0.3rem 0.6rem;
+}
+
 .drop-title {
+  align-self: flex-start;
+  margin-top: 1.5rem;
+  padding: 0 0.4rem;
+  margin-left: -0.4rem;
+  background: var(--highlighter);
   font-size: 1.75rem;
   font-weight: 700;
 }
 
 .drop input {
   position: absolute;
+  inset: 0;
+  width: 100%;
   opacity: 0;
   pointer-events: none;
 }
 
 .samples {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -457,7 +483,6 @@ header {
   }
 
   .drop {
-    aspect-ratio: auto;
     min-height: 12rem;
   }
 

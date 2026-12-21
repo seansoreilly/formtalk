@@ -35,7 +35,9 @@ pub fn email(input: &str) -> Validated {
 }
 
 pub fn state(input: &str) -> Validated {
-    state_code(input).map(String::from).ok_or_else(|| Invalid::new("I need an Australian state or territory."))
+    state_code(input)
+        .map(String::from)
+        .ok_or_else(|| Invalid::new("I need an Australian state or territory."))
 }
 
 fn state_code(input: &str) -> Option<&'static str> {

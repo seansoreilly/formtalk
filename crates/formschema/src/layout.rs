@@ -4,7 +4,9 @@ use docintel::{Analysis, Element, Paragraph, Region};
 use lopdf::Document;
 
 use crate::{
-    Field, FieldType, Form, Rect, Section, Source, Status, TickBox, clean_label, geometry::{PageBox, bounds}, infer, question, slug, unique_id,
+    Field, FieldType, Form, Rect, Section, Source, Status, TickBox, clean_label,
+    geometry::{PageBox, bounds},
+    infer, question, slug, unique_id,
 };
 
 /// `[left, top, right, bottom]` in inches, as displayed.
@@ -18,7 +20,11 @@ pub fn merge(form: &mut Form, doc: &Document, seen: &Analysis) {
         tracing::warn!("layout result is not in inches; ignoring it");
         return;
     }
-    if let Some(title) = seen.paragraphs.iter().find(|p| p.role.as_deref() == Some("title")) {
+    if let Some(title) = seen
+        .paragraphs
+        .iter()
+        .find(|p| p.role.as_deref() == Some("title"))
+    {
         form.title = title.content.clone();
     }
     if form.fields.is_empty() {
@@ -47,17 +53,25 @@ fn relabel(form: &mut Form, doc: &Document, seen: &Analysis) {
         let own = field.acroform_name.as_deref().unwrap_or_default();
         let leaf = own.rsplit('.').next().unwrap_or(own);
         let (from_name, _) = clean_label(leaf);
-        let vague = field.label == from_name && (leaf.chars().any(|c| c.is_ascii_digit()) || leaf.len() < 3);
+        let vague = field.label == from_name
+            && (leaf.chars().any(|c| c.is_ascii_digit()) || leaf.len() < 3);
         if !vague {
             continue;
         }
-        let Some(space) = page_box(doc, field.page) else { continue };
+        let Some(space) = page_box(doc, field.page) else {
+            continue;
+        };
         let nearest = seen
             .pages
             .iter()
             .filter(|p| p.page_number == field.page)
             .flat_map(|p| &p.lines)
-            .filter_map(|l| Some((gap(&space.from_display(&l.polygon)?, &field.bbox)?, &l.content)))
+            .filter_map(|l| {
+                Some((
+                    gap(&space.from_display(&l.polygon)?, &field.bbox)?,
+                    &l.content,
+                ))
+            })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, printed)) = nearest {
             let (label, marked) = clean_label(printed);
@@ -95,7 +109,11 @@ fn assign_sections(form: &mut Form, doc: &Document, seen: &Analysis) {
         .filter_map(|p| {
             let (page, _) = p.bounding_regions.first().and_then(place)?;
             let space = page_box(doc, page).filter(|s| s.rotate == 0)?;
-            Some((page, space.from_display(&p.bounding_regions[0].polygon)?[1], p))
+            Some((
+                page,
+                space.from_display(&p.bounding_regions[0].polygon)?[1],
+                p,
+            ))
         })
         .collect();
     if headings.is_empty() {
@@ -103,29 +121,41 @@ fn assign_sections(form: &mut Form, doc: &Document, seen: &Analysis) {
     }
     headings.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
     for field in &mut form.fields {
-        let above = headings.iter().rfind(|(page, y, _)| *page < field.page || (*page == field.page && *y >= field.bbox[3] - 6.0));
+        let above = headings.iter().rfind(|(page, y, _)| {
+            *page < field.page || (*page == field.page && *y >= field.bbox[3] - 6.0)
+        });
         if let Some((_, _, heading)) = above {
             field.section = slug(&heading.content);
             if form.sections.iter().all(|s| s.id != field.section) {
-                form.sections.push(Section { id: field.section.clone(), title: heading.content.clone() });
+                form.sections.push(Section {
+                    id: field.section.clone(),
+                    title: heading.content.clone(),
+                });
             }
         }
     }
-    form.sections.retain(|s| form.fields.iter().any(|f| f.section == s.id));
+    form.sections
+        .retain(|s| form.fields.iter().any(|f| f.section == s.id));
 }
 
 fn add_flat_fields(form: &mut Form, doc: &Document, seen: &Analysis) {
     let mut ticks: Vec<(u32, Display, String)> = Vec::new();
     let mut found: Vec<(u32, Display, Field)> = Vec::new();
     for pair in &seen.key_value_pairs {
-        let Some((page, key)) = region(&pair.key) else { continue };
-        let Some(space) = page_box(doc, page) else { continue };
+        let Some((page, key)) = region(&pair.key) else {
+            continue;
+        };
+        let Some(space) = page_box(doc, page) else {
+            continue;
+        };
         let (label, required) = clean_label(&pair.key.content);
         if label.is_empty() {
             continue;
         }
         let value = pair.value.as_ref();
-        if value.is_some_and(|v| v.content.contains(":selected:") || v.content.contains(":unselected:")) {
+        if value
+            .is_some_and(|v| v.content.contains(":selected:") || v.content.contains(":unselected:"))
+        {
             if let Some((_, mark)) = value.and_then(region) {
                 ticks.push((page, mark, label));
             }
@@ -135,10 +165,19 @@ fn add_flat_fields(form: &mut Form, doc: &Document, seen: &Analysis) {
         if value.is_some_and(|v| v.content.chars().any(char::is_alphanumeric)) {
             continue;
         }
-        let area = value.and_then(region).map_or_else(|| blank_after(seen, page, &key, answer_column(seen, page, &key)), |(_, v)| v);
-        let Some(bbox) = to_points(&space, &area) else { continue };
+        let area = value.and_then(region).map_or_else(
+            || blank_after(seen, page, &key, answer_column(seen, page, &key)),
+            |(_, v)| v,
+        );
+        let Some(bbox) = to_points(&space, &area) else {
+            continue;
+        };
         let (kind, validation) = infer(&label);
-        found.push((page, key, new_field(label, kind, required, validation, page, bbox)));
+        found.push((
+            page,
+            key,
+            new_field(label, kind, required, validation, page, bbox),
+        ));
     }
     for group in rows(ticks) {
         if let Some(entry) = tick_field(doc, seen, group) {
@@ -146,7 +185,9 @@ fn add_flat_fields(form: &mut Form, doc: &Document, seen: &Analysis) {
         }
     }
     found.sort_by(|a, b| {
-        let key = |e: &(u32, Display, Field)| (e.0, (e.1[1] * 8.0).round() as i64, (e.1[0] * 72.0) as i64);
+        let key = |e: &(u32, Display, Field)| {
+            (e.0, (e.1[1] * 8.0).round() as i64, (e.1[0] * 72.0) as i64)
+        };
         key(a).cmp(&key(b))
     });
     for (_, _, mut field) in found {
@@ -154,11 +195,21 @@ fn add_flat_fields(form: &mut Form, doc: &Document, seen: &Analysis) {
         form.fields.push(field);
     }
     if form.sections.is_empty() && !form.fields.is_empty() {
-        form.sections.push(Section { id: "general".into(), title: "General".into() });
+        form.sections.push(Section {
+            id: "general".into(),
+            title: "General".into(),
+        });
     }
 }
 
-fn new_field(label: String, kind: FieldType, required: bool, validation: crate::Rules, page: u32, bbox: Rect) -> Field {
+fn new_field(
+    label: String,
+    kind: FieldType,
+    required: bool,
+    validation: crate::Rules,
+    page: u32,
+    bbox: Rect,
+) -> Field {
     Field {
         id: String::new(),
         question: question(&label, kind),
@@ -208,7 +259,11 @@ fn answer_column(seen: &Analysis, page: u32, key: &Display) -> f32 {
         .map(|m| m[0])
         .filter(|x| *x > widest)
         .fold(f32::MAX, f32::min);
-    if first_tick - widest < 2.0 { first_tick } else { widest + 0.1 }
+    if first_tick - widest < 2.0 {
+        first_tick
+    } else {
+        widest + 0.1
+    }
 }
 
 /// The empty space to the right of a label, up to the next printed text or the margin.
@@ -223,7 +278,11 @@ fn blank_after(seen: &Analysis, page: u32, key: &Display, column: f32) -> Displa
         .map(|l| l[0] - 0.1)
         .fold(edge, f32::min);
     // Another label sits before the shared column, so stay beside this one.
-    let start = if column + 0.5 < next { column } else { key[2] + 0.1 };
+    let start = if column + 0.5 < next {
+        column
+    } else {
+        key[2] + 0.1
+    };
     [start, key[1] - 0.04, next.max(start + 0.5), key[3] + 0.04]
 }
 
@@ -243,13 +302,27 @@ fn rows(mut ticks: Vec<(u32, Display, String)>) -> Vec<Vec<(u32, Display, String
     out
 }
 
-fn tick_field(doc: &Document, seen: &Analysis, row: Vec<(u32, Display, String)>) -> Option<(u32, Display, Field)> {
+fn tick_field(
+    doc: &Document,
+    seen: &Analysis,
+    row: Vec<(u32, Display, String)>,
+) -> Option<(u32, Display, Field)> {
     let (page, first, _) = row[0].clone();
     let space = page_box(doc, page)?;
     let bbox = to_points(&space, &first)?;
     if let [(_, _, label)] = &row[..] {
-        let mut field = new_field(label.clone(), FieldType::YesNo, false, crate::Rules::default(), page, bbox);
-        field.boxes = vec![TickBox { option: "Yes".into(), bbox }];
+        let mut field = new_field(
+            label.clone(),
+            FieldType::YesNo,
+            false,
+            crate::Rules::default(),
+            page,
+            bbox,
+        );
+        field.boxes = vec![TickBox {
+            option: "Yes".into(),
+            bbox,
+        }];
         return Some((page, first, field));
     }
     // The question is the printed text left of the first box.
@@ -261,12 +334,27 @@ fn tick_field(doc: &Document, seen: &Analysis, row: Vec<(u32, Display, String)>)
         .filter_map(|l| Some((bounds(&l.polygon)?, &l.content)))
         .filter(|(b, _)| same_row(&first, b) && b[2] <= first[0] + 0.05)
         .max_by(|a, b| a.0[2].total_cmp(&b.0[2]));
-    let (label, required) = heading.map_or_else(|| ("Choose one".to_owned(), false), |(_, text)| clean_label(text));
+    let (label, required) = heading.map_or_else(
+        || ("Choose one".to_owned(), false),
+        |(_, text)| clean_label(text),
+    );
     let options: Vec<String> = row.iter().map(|(_, _, o)| o.clone()).collect();
-    let mut field = new_field(label, FieldType::Choice, required, crate::Rules::default(), page, bbox);
+    let mut field = new_field(
+        label,
+        FieldType::Choice,
+        required,
+        crate::Rules::default(),
+        page,
+        bbox,
+    );
     field.boxes = row
         .iter()
-        .filter_map(|(_, mark, option)| Some(TickBox { option: option.clone(), bbox: to_points(&space, mark)? }))
+        .filter_map(|(_, mark, option)| {
+            Some(TickBox {
+                option: option.clone(),
+                bbox: to_points(&space, mark)?,
+            })
+        })
         .collect();
     field.options = Some(options);
     Some((page, first, field))

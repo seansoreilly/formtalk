@@ -1,6 +1,9 @@
 //! Turns an upload into a session, then improves it in the background.
 
-use std::{sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 use docintel::Analysis;
 use formschema::Form;
@@ -20,7 +23,12 @@ pub fn begin(app: &Arc<App>, pdf: Vec<u8>) -> Result<Arc<Session>, formschema::E
         id: form.form_id,
         created: Instant::now(),
         original: pdf,
-        progress: Mutex::new(Progress { form, reading: true, notices: Vec::new(), attempts: Default::default() }),
+        progress: Mutex::new(Progress {
+            form,
+            reading: true,
+            notices: Vec::new(),
+            attempts: Default::default(),
+        }),
         guidance: RwLock::default(),
         in_call: false.into(),
     });
@@ -29,8 +37,12 @@ pub fn begin(app: &Arc<App>, pdf: Vec<u8>) -> Result<Arc<Session>, formschema::E
     Ok(session)
 }
 
-
-async fn improve(app: Arc<App>, session: Arc<Session>, doc: lopdf::Document, pages: Vec<(u32, String)>) {
+async fn improve(
+    app: Arc<App>,
+    session: Arc<Session>,
+    doc: lopdf::Document,
+    pages: Vec<(u32, String)>,
+) {
     let mut form = lock(&session.progress).form.clone();
     let fillable = !form.fields.is_empty();
     let mut notices = Vec::new();
@@ -50,7 +62,9 @@ async fn improve(app: Arc<App>, session: Arc<Session>, doc: lopdf::Document, pag
             tracing::warn!(%error, "keeping the form's own wording");
         }
     };
-    let (index, ()) = tokio::join!(guidance, async { tokio::time::timeout(PATIENCE, tidy).await.unwrap_or(()) });
+    let (index, ()) = tokio::join!(guidance, async {
+        tokio::time::timeout(PATIENCE, tidy).await.unwrap_or(())
+    });
     if form.fields.is_empty() {
         notices.push("I couldn't find any questions to fill in on this form.".into());
     }
@@ -62,7 +76,13 @@ async fn improve(app: Arc<App>, session: Arc<Session>, doc: lopdf::Document, pag
     progress.reading = false;
 }
 
-async fn analyze(app: &App, session: &Session, notices: &mut Vec<String>, pages: usize, fillable: bool) -> Option<Analysis> {
+async fn analyze(
+    app: &App,
+    session: &Session,
+    notices: &mut Vec<String>,
+    pages: usize,
+    fillable: bool,
+) -> Option<Analysis> {
     let analyzer = app.analyzer.as_ref()?;
     if session.original.len() > app.config.di_max_bytes {
         notices.push("This file is too large for me to read its printed labels.".into());
@@ -70,11 +90,17 @@ async fn analyze(app: &App, session: &Session, notices: &mut Vec<String>, pages:
     }
     let limit = app.config.di_max_pages;
     let count = u32::try_from(pages).unwrap_or(limit).min(limit);
-    let patience = if fillable { PATIENCE } else { Duration::from_secs(90) };
+    let patience = if fillable {
+        PATIENCE
+    } else {
+        Duration::from_secs(90)
+    };
     match tokio::time::timeout(patience, analyzer.analyze(&session.original, count)).await {
         Ok(Ok(seen)) => {
             if pages > count as usize {
-                notices.push(format!("I read the printed labels on the first {count} of {pages} pages only."));
+                notices.push(format!(
+                    "I read the printed labels on the first {count} of {pages} pages only."
+                ));
             }
             Some(seen)
         }
@@ -104,11 +130,19 @@ fn guidance_blocks(pages: &[(u32, String)], seen: Option<&Analysis>) -> Vec<Bloc
             continue;
         }
         let paragraphs = seen.into_iter().flat_map(|s| &s.paragraphs);
-        out.extend(paragraphs.filter(|p| p.bounding_regions.first().is_some_and(|r| r.page_number == *page)).map(|p| Block {
-            page: *page,
-            heading: matches!(p.role.as_deref(), Some("title" | "sectionHeading")),
-            text: p.content.clone(),
-        }));
+        out.extend(
+            paragraphs
+                .filter(|p| {
+                    p.bounding_regions
+                        .first()
+                        .is_some_and(|r| r.page_number == *page)
+                })
+                .map(|p| Block {
+                    page: *page,
+                    heading: matches!(p.role.as_deref(), Some("title" | "sectionHeading")),
+                    text: p.content.clone(),
+                }),
+        );
     }
     out
 }

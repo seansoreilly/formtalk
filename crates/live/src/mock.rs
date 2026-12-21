@@ -37,7 +37,10 @@ struct Agent {
 impl Agent {
     async fn send(&mut self, value: Value) -> Option<()> {
         // Binary frames, as the real service sends.
-        self.socket.send(Message::binary(value.to_string())).await.ok()
+        self.socket
+            .send(Message::binary(value.to_string()))
+            .await
+            .ok()
     }
 
     async fn receive(&mut self) -> Option<Value> {
@@ -56,14 +59,20 @@ impl Agent {
             return None;
         }
         self.send(json!({ "setupComplete": {} })).await?;
-        self.send(json!({ "sessionResumptionUpdate": { "newHandle": "mock-handle", "resumable": true } })).await?;
+        self.send(
+            json!({ "sessionResumptionUpdate": { "newHandle": "mock-handle", "resumable": true } }),
+        )
+        .await?;
         loop {
             let message = self.receive().await?;
-            let Some(said) = message["clientContent"]["turns"][0]["parts"][0]["text"].as_str() else { continue };
+            let Some(said) = message["clientContent"]["turns"][0]["parts"][0]["text"].as_str()
+            else {
+                continue;
+            };
             if said == DROP {
                 return self.socket.close(None).await.ok();
             }
-            let reply = self.reply(&said.to_owned()).await?;
+            let reply = self.reply(said).await?;
             self.say(&reply).await?;
         }
     }
@@ -73,20 +82,30 @@ impl Agent {
         let tone: Vec<u8> = (0..6000_u16)
             .flat_map(|i| ((f32::from(i) * 0.115).sin() * 1200.0).to_le_bytes_i16())
             .collect();
-        self.send(json!({ "serverContent": { "modelTurn": { "parts": [{ "inlineData": {
-            "mimeType": "audio/pcm;rate=24000", "data": BASE64_STANDARD.encode(tone) } }] } } }))
+        self.send(
+            json!({ "serverContent": { "modelTurn": { "parts": [{ "inlineData": {
+            "mimeType": "audio/pcm;rate=24000", "data": BASE64_STANDARD.encode(tone) } }] } } }),
+        )
+        .await?;
+        self.send(json!({ "serverContent": { "outputTranscription": { "text": text } } }))
             .await?;
-        self.send(json!({ "serverContent": { "outputTranscription": { "text": text } } })).await?;
-        self.send(json!({ "serverContent": { "turnComplete": true } })).await
+        self.send(json!({ "serverContent": { "turnComplete": true } }))
+            .await
     }
 
     async fn call(&mut self, name: &str, args: Value) -> Option<Value> {
         self.calls += 1;
         let id = format!("call-{}", self.calls);
-        self.send(json!({ "toolCall": { "functionCalls": [{ "id": id, "name": name, "args": args }] } })).await?;
+        self.send(
+            json!({ "toolCall": { "functionCalls": [{ "id": id, "name": name, "args": args }] } }),
+        )
+        .await?;
         loop {
             let message = self.receive().await?;
-            let results = message["toolResponse"]["functionResponses"].as_array().cloned().unwrap_or_default();
+            let results = message["toolResponse"]["functionResponses"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
             if let Some(result) = results.iter().find(|r| r["id"] == *id) {
                 return Some(result["response"].clone());
             }
@@ -96,29 +115,56 @@ impl Agent {
     async fn reply(&mut self, said: &str) -> Option<String> {
         let status = self.call("get_form_status", json!({})).await?;
         let next = status["next"].clone();
-        let ask = |field: &Value| field["question"].as_str().unwrap_or("What else?").to_owned();
+        let ask = |field: &Value| {
+            field["question"]
+                .as_str()
+                .unwrap_or("What else?")
+                .to_owned()
+        };
         if said.starts_with('[') {
-            return Some(format!("Hi, I'll help you fill in this form. {}", ask(&next)));
+            return Some(format!(
+                "Hi, I'll help you fill in this form. {}",
+                ask(&next)
+            ));
         }
         let lower = said.to_lowercase();
         if lower.starts_with("what") {
-            let found = self.call("lookup_guidance", json!({ "query": said })).await?;
+            let found = self
+                .call("lookup_guidance", json!({ "query": said }))
+                .await?;
             return Some(found["passages"][0]["text"].as_str().map_or_else(
                 || "I don't know. The form's notes don't cover that.".into(),
-                |t| format!("The form's notes on page {} say: {t}", found["passages"][0]["page"]),
+                |t| {
+                    format!(
+                        "The form's notes on page {} say: {t}",
+                        found["passages"][0]["page"]
+                    )
+                },
             ));
         }
         let Some(field) = next["id"].as_str() else {
             let done = self.call("finish_interview", json!({})).await?;
-            return Some(if done["ok"] == true { "All done. Please check your answers.".into() } else { "Something is still missing.".into() });
+            return Some(if done["ok"] == true {
+                "All done. Please check your answers.".into()
+            } else {
+                "Something is still missing.".into()
+            });
         };
         let result = if lower == "skip" {
-            self.call("skip_field", json!({ "field_id": field, "reason": "user asked" })).await?
+            self.call(
+                "skip_field",
+                json!({ "field_id": field, "reason": "user asked" }),
+            )
+            .await?
         } else {
-            self.call("record_answer", json!({ "field_id": field, "value": said })).await?
+            self.call("record_answer", json!({ "field_id": field, "value": said }))
+                .await?
         };
         if result["ok"] != true {
-            return Some(format!("{} Could you say it again?", result["error"].as_str().unwrap_or("That didn't work.")));
+            return Some(format!(
+                "{} Could you say it again?",
+                result["error"].as_str().unwrap_or("That didn't work.")
+            ));
         }
         let status = self.call("get_form_status", json!({})).await?;
         if status["next"].is_null() {

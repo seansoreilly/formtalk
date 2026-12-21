@@ -55,15 +55,27 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl App {
     pub async fn new(config: Config) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
-        let http = reqwest::Client::builder().timeout(Duration::from_secs(30)).build()?;
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(30))
+            .build()?;
         let practice = config.gemini_key.is_none();
         let mut text: Option<Arc<dyn TextModel>> = None;
         let mut embedder: Option<Arc<dyn Embedder>> = None;
         let mut base = live::gemini::PUBLIC_BASE.to_owned();
         if let Some(key) = config.gemini_key.clone() {
             let (http, base) = (http.clone(), GEMINI_HTTP.to_owned());
-            text = Some(Arc::new(formschema::Gemini { http: http.clone(), base: base.clone(), model: config.text_model.clone(), key: key.clone() }));
-            embedder = Some(Arc::new(rag::Gemini { http, base, model: config.embed_model.clone(), key }));
+            text = Some(Arc::new(formschema::Gemini {
+                http: http.clone(),
+                base: base.clone(),
+                model: config.text_model.clone(),
+                key: key.clone(),
+            }));
+            embedder = Some(Arc::new(rag::Gemini {
+                http,
+                base,
+                model: config.embed_model.clone(),
+                key,
+            }));
         } else {
             base = live::mock::start().await?;
             tracing::warn!("no GEMINI_API_KEY: running in practice mode with a scripted agent");
@@ -75,7 +87,9 @@ impl App {
             key: config.gemini_key.clone().unwrap_or_default(),
         });
         let analyzer: Option<Arc<dyn Analyzer>> = match &config.di {
-            Some((endpoint, key)) => Some(Arc::new(docintel::Client::new(http, endpoint, key.clone()))),
+            Some((endpoint, key)) => {
+                Some(Arc::new(docintel::Client::new(http, endpoint, key.clone())))
+            }
             None if practice => Some(Arc::new(SampleLayout)),
             None => None,
         };
@@ -97,7 +111,10 @@ impl App {
     }
 
     pub fn session(&self, id: Uuid) -> Option<Arc<Session>> {
-        lock(&self.sessions).get(&id).filter(|s| s.created.elapsed() < self.config.session_ttl).cloned()
+        lock(&self.sessions)
+            .get(&id)
+            .filter(|s| s.created.elapsed() < self.config.session_ttl)
+            .cloned()
     }
 
     pub fn remove(&self, id: Uuid) {

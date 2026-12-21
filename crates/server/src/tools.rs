@@ -23,7 +23,11 @@ pub struct Outcome {
 
 impl Outcome {
     fn plain(response: Value) -> Self {
-        Self { response, changed: Vec::new(), finished: false }
+        Self {
+            response,
+            changed: Vec::new(),
+            finished: false,
+        }
     }
 
     pub fn ok(&self) -> bool {
@@ -37,26 +41,49 @@ pub fn declarations() -> Vec<Tool> {
         "type": "object", "required": ["field_id", "value"],
         "properties": { "field_id": text("The field's id"), "value": text("The answer as the user said it") }
     });
-    let object = |properties: Value, required: Value| Some(json!({ "type": "object", "properties": properties, "required": required }));
+    let object = |properties: Value, required: Value| {
+        Some(json!({ "type": "object", "properties": properties, "required": required }))
+    };
     vec![
-        Tool { name: "get_form_status", description: "Progress so far and the next question to ask.", parameters: None },
-        Tool { name: "record_answer", description: "Checks and saves one answer. The answer is only saved if ok is true.", parameters: Some(answer.clone()) },
+        Tool {
+            name: "get_form_status",
+            description: "Progress so far and the next question to ask.",
+            parameters: None,
+        },
+        Tool {
+            name: "record_answer",
+            description: "Checks and saves one answer. The answer is only saved if ok is true.",
+            parameters: Some(answer.clone()),
+        },
         Tool {
             name: "record_answers",
             description: "Checks and saves several answers given in one go.",
-            parameters: object(json!({ "answers": { "type": "array", "items": answer } }), json!(["answers"])),
+            parameters: object(
+                json!({ "answers": { "type": "array", "items": answer } }),
+                json!(["answers"]),
+            ),
         },
         Tool {
             name: "skip_field",
             description: "Leaves an optional field blank because the user wants to.",
-            parameters: object(json!({ "field_id": text("The field's id"), "reason": text("Why, in a few words") }), json!(["field_id", "reason"])),
+            parameters: object(
+                json!({ "field_id": text("The field's id"), "reason": text("Why, in a few words") }),
+                json!(["field_id", "reason"]),
+            ),
         },
         Tool {
             name: "lookup_guidance",
             description: "Searches the form's own notes. Use it whenever the user asks what something means.",
-            parameters: object(json!({ "query": text("What to look up") }), json!(["query"])),
+            parameters: object(
+                json!({ "query": text("What to look up") }),
+                json!(["query"]),
+            ),
         },
-        Tool { name: "finish_interview", description: "Ends the interview and opens the review screen.", parameters: None },
+        Tool {
+            name: "finish_interview",
+            description: "Ends the interview and opens the review screen.",
+            parameters: None,
+        },
     ]
 }
 
@@ -91,8 +118,16 @@ pub async fn run(app: &App, session: &Session, name: &str, args: &Value) -> Outc
     match name {
         "get_form_status" => Outcome::plain(status(&lock(&session.progress))),
         "record_answer" => {
-            let (response, field) = record(&mut lock(&session.progress), arg("field_id"), &said(&args["value"]));
-            Outcome { response, changed: field.into_iter().collect(), finished: false }
+            let (response, field) = record(
+                &mut lock(&session.progress),
+                arg("field_id"),
+                &said(&args["value"]),
+            );
+            Outcome {
+                response,
+                changed: field.into_iter().collect(),
+                finished: false,
+            }
         }
         "record_answers" => {
             let mut progress = lock(&session.progress);
@@ -105,16 +140,26 @@ pub async fn run(app: &App, session: &Session, name: &str, args: &Value) -> Outc
                 changed.extend(field);
             }
             let ok = !results.is_empty() && results.iter().all(|r| r["ok"] == true);
-            Outcome { response: json!({ "ok": ok, "results": results }), changed, finished: false }
+            Outcome {
+                response: json!({ "ok": ok, "results": results }),
+                changed,
+                finished: false,
+            }
         }
         "skip_field" => {
             let (response, field) = skip(&mut lock(&session.progress), arg("field_id"));
-            Outcome { response, changed: field.into_iter().collect(), finished: false }
+            Outcome {
+                response,
+                changed: field.into_iter().collect(),
+                finished: false,
+            }
         }
         "lookup_guidance" => {
             let index = session.guidance.read().await;
             let search = index.search(arg("query"), app.embedder.as_deref());
-            let passages = tokio::time::timeout(Duration::from_secs(5), search).await.unwrap_or_default();
+            let passages = tokio::time::timeout(Duration::from_secs(5), search)
+                .await
+                .unwrap_or_default();
             Outcome::plain(json!({ "ok": true, "passages": passages }))
         }
         "finish_interview" => finish(&lock(&session.progress)),
@@ -133,13 +178,23 @@ fn said(value: &Value) -> String {
 }
 
 fn gave_up(progress: &Progress, field: &Field) -> bool {
-    field.value.is_none() && progress.attempts.get(&field.id).is_some_and(|n| *n >= MAX_ATTEMPTS)
+    field.value.is_none()
+        && progress
+            .attempts
+            .get(&field.id)
+            .is_some_and(|n| *n >= MAX_ATTEMPTS)
 }
 
 fn status(progress: &Progress) -> Value {
     let fields = &progress.form.fields;
     let open = |f: &&Field| f.value.is_none() && f.status != Status::Skipped;
-    let ids = |keep: &dyn Fn(&&Field) -> bool| fields.iter().filter(keep).map(|f| f.id.clone()).collect::<Vec<_>>();
+    let ids = |keep: &dyn Fn(&&Field) -> bool| {
+        fields
+            .iter()
+            .filter(keep)
+            .map(|f| f.id.clone())
+            .collect::<Vec<_>>()
+    };
     let next = fields.iter().find(|f| open(f) && !gave_up(progress, f));
     json!({
         "ok": true,
@@ -167,7 +222,10 @@ pub fn check(field: &Field, value: &str) -> Result<String, String> {
 
 fn record(progress: &mut Progress, id: &str, value: &str) -> (Value, Option<Field>) {
     let Some(field) = progress.form.fields.iter_mut().find(|f| f.id == id) else {
-        return (json!({ "ok": false, "error": "There is no field with that id." }), None);
+        return (
+            json!({ "ok": false, "error": "There is no field with that id." }),
+            None,
+        );
     };
     match check(field, value) {
         Ok(normal) => {
@@ -185,20 +243,31 @@ fn record(progress: &mut Progress, id: &str, value: &str) -> (Value, Option<Fiel
             let tries = progress.attempts.entry(id.to_owned()).or_default();
             *tries += 1;
             let hint = match (*tries >= MAX_ATTEMPTS, field.required) {
-                (false, _) if field.kind == FieldType::Choice => "Ask again and read out the options.",
+                (false, _) if field.kind == FieldType::Choice => {
+                    "Ask again and read out the options."
+                }
                 (false, _) => "Tell the user why and ask again.",
                 (true, false) => "Offer to skip this question.",
                 (true, true) => "Say they can type this one on the review screen, then move on.",
             };
-            (json!({ "ok": false, "error": reason, "hint": hint }), Some(field.clone()))
+            (
+                json!({ "ok": false, "error": reason, "hint": hint }),
+                Some(field.clone()),
+            )
         }
     }
 }
 
 pub fn skip(progress: &mut Progress, id: &str) -> (Value, Option<Field>) {
     match progress.form.fields.iter_mut().find(|f| f.id == id) {
-        None => (json!({ "ok": false, "error": "There is no field with that id." }), None),
-        Some(f) if f.required => (json!({ "ok": false, "error": "That question must be answered." }), None),
+        None => (
+            json!({ "ok": false, "error": "There is no field with that id." }),
+            None,
+        ),
+        Some(f) if f.required => (
+            json!({ "ok": false, "error": "That question must be answered." }),
+            None,
+        ),
         Some(f) => {
             f.value = None;
             f.status = Status::Skipped;
@@ -208,12 +277,27 @@ pub fn skip(progress: &mut Progress, id: &str) -> (Value, Option<Field>) {
 }
 
 fn finish(progress: &Progress) -> Outcome {
-    let missing: Vec<&Field> = progress.form.fields.iter().filter(|f| f.required && f.value.is_none()).collect();
+    let missing: Vec<&Field> = progress
+        .form
+        .fields
+        .iter()
+        .filter(|f| f.required && f.value.is_none())
+        .collect();
     // Answers that failed three times are typed on the review screen, so they don't block it.
-    let blocking: Vec<&str> = missing.iter().filter(|f| !gave_up(progress, f)).map(|f| f.id.as_str()).collect();
+    let blocking: Vec<&str> = missing
+        .iter()
+        .filter(|f| !gave_up(progress, f))
+        .map(|f| f.id.as_str())
+        .collect();
     if !blocking.is_empty() {
-        return Outcome::plain(json!({ "ok": false, "error": "Some required questions still need answers.", "missing": blocking }));
+        return Outcome::plain(
+            json!({ "ok": false, "error": "Some required questions still need answers.", "missing": blocking }),
+        );
     }
     let response = json!({ "ok": true, "complete": complete(&progress.form), "to_fix_on_screen": missing.iter().map(|f| &f.id).collect::<Vec<_>>() });
-    Outcome { response, changed: Vec::new(), finished: true }
+    Outcome {
+        response,
+        changed: Vec::new(),
+        finished: true,
+    }
 }

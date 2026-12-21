@@ -5,7 +5,10 @@ use std::collections::HashMap;
 use lopdf::{Dictionary, Document, Object, ObjectId, decode_text_string};
 use uuid::Uuid;
 
-use crate::{Field, FieldType, Form, Rect, Section, Source, Status, clean_label, geometry, infer, question, slug, unique_id};
+use crate::{
+    Field, FieldType, Form, Rect, Section, Source, Status, TickBox, clean_label, geometry, infer,
+    question, slug, unique_id,
+};
 
 const READ_ONLY: i64 = 1;
 const REQUIRED: i64 = 1 << 1;
@@ -53,8 +56,16 @@ struct Inherited {
 pub fn fields(doc: &Document) -> Vec<AcroField> {
     let mut pages = HashMap::new();
     for (number, id) in doc.get_pages() {
-        let annots = doc.get_dictionary(id).ok().and_then(|d| d.get_deref(b"Annots", doc).ok()).and_then(|a| a.as_array().ok());
-        for annot in annots.into_iter().flatten().filter_map(|a| a.as_reference().ok()) {
+        let annots = doc
+            .get_dictionary(id)
+            .ok()
+            .and_then(|d| d.get_deref(b"Annots", doc).ok())
+            .and_then(|a| a.as_array().ok());
+        for annot in annots
+            .into_iter()
+            .flatten()
+            .filter_map(|a| a.as_reference().ok())
+        {
             pages.insert(annot, number);
         }
     }
@@ -66,7 +77,12 @@ pub fn fields(doc: &Document) -> Vec<AcroField> {
 }
 
 fn form_dict(doc: &Document) -> Option<&Dictionary> {
-    doc.catalog().ok()?.get_deref(b"AcroForm", doc).ok()?.as_dict().ok()
+    doc.catalog()
+        .ok()?
+        .get_deref(b"AcroForm", doc)
+        .ok()?
+        .as_dict()
+        .ok()
 }
 
 fn references(doc: &Document, dict: Option<&Dictionary>, key: &[u8]) -> Vec<ObjectId> {
@@ -82,25 +98,45 @@ fn text(doc: &Document, dict: &Dictionary, key: &[u8]) -> Option<String> {
     (!value.is_empty()).then(|| value.to_owned())
 }
 
-fn walk(doc: &Document, id: ObjectId, parent: &Inherited, pages: &HashMap<ObjectId, u32>, depth: u8, out: &mut Vec<AcroField>) {
-    let Ok(dict) = doc.get_dictionary(id) else { return };
+fn walk(
+    doc: &Document,
+    id: ObjectId,
+    parent: &Inherited,
+    pages: &HashMap<ObjectId, u32>,
+    depth: u8,
+    out: &mut Vec<AcroField>,
+) {
+    let Ok(dict) = doc.get_dictionary(id) else {
+        return;
+    };
     if depth > 16 {
         return;
     }
     let mut here = parent.clone();
     if let Some(part) = text(doc, dict, b"T") {
-        here.name = if here.name.is_empty() { part } else { format!("{}.{part}", here.name) };
+        here.name = if here.name.is_empty() {
+            part
+        } else {
+            format!("{}.{part}", here.name)
+        };
     }
     let int = |key: &[u8]| dict.get_deref(key, doc).ok().and_then(|o| o.as_i64().ok());
-    if let Some(kind) = dict.get_deref(b"FT", doc).ok().and_then(|o| o.as_name().ok()) {
+    if let Some(kind) = dict
+        .get_deref(b"FT", doc)
+        .ok()
+        .and_then(|o| o.as_name().ok())
+    {
         here.kind = Some(kind.to_vec());
     }
     here.flags = int(b"Ff").unwrap_or(here.flags);
-    here.max_len = int(b"MaxLen").and_then(|n| usize::try_from(n).ok()).or(here.max_len);
+    here.max_len = int(b"MaxLen")
+        .and_then(|n| usize::try_from(n).ok())
+        .or(here.max_len);
 
     let kids = references(doc, Some(dict), b"Kids");
-    let (named, plain): (Vec<_>, Vec<_>) =
-        kids.into_iter().partition(|k| doc.get_dictionary(*k).is_ok_and(|d| d.has(b"T")));
+    let (named, plain): (Vec<_>, Vec<_>) = kids
+        .into_iter()
+        .partition(|k| doc.get_dictionary(*k).is_ok_and(|d| d.has(b"T")));
     for kid in named {
         walk(doc, kid, &here, pages, depth + 1, out);
     }
@@ -115,7 +151,10 @@ fn walk(doc: &Document, id: ObjectId, parent: &Inherited, pages: &HashMap<Object
         return;
     }
     let candidates = if plain.is_empty() { vec![id] } else { plain };
-    let widgets: Vec<Widget> = candidates.into_iter().filter_map(|w| widget(doc, w, pages)).collect();
+    let widgets: Vec<Widget> = candidates
+        .into_iter()
+        .filter_map(|w| widget(doc, w, pages))
+        .collect();
     if widgets.is_empty() {
         return;
     }
@@ -141,17 +180,30 @@ fn widget(doc: &Document, id: ObjectId, pages: &HashMap<ObjectId, u32>) -> Optio
         .ok()
         .and_then(|n| n.iter().map(|(k, _)| k).find(|k| k.as_slice() != b"Off"))
         .map(|k| String::from_utf8_lossy(k).into_owned());
-    Some(Widget { id, page: *pages.get(&id)?, rect: geometry::rect(doc, dict.get(b"Rect").ok()?)?, on_state })
+    Some(Widget {
+        id,
+        page: *pages.get(&id)?,
+        rect: geometry::rect(doc, dict.get(b"Rect").ok()?)?,
+        on_state,
+    })
 }
 
-fn options(doc: &Document, dict: &Dictionary, kind: Kind, widgets: &[Widget]) -> Vec<(String, String)> {
+fn options(
+    doc: &Document,
+    dict: &Dictionary,
+    kind: Kind,
+    widgets: &[Widget],
+) -> Vec<(String, String)> {
     let listed: Vec<(String, String)> = dict
         .get_deref(b"Opt", doc)
         .and_then(Object::as_array)
         .map(|a| {
             a.iter()
                 .filter_map(|o| match doc.dereference(o).ok()?.1 {
-                    Object::Array(pair) => Some((decode_text_string(pair.first()?).ok()?, decode_text_string(pair.get(1)?).ok()?)),
+                    Object::Array(pair) => Some((
+                        decode_text_string(pair.first()?).ok()?,
+                        decode_text_string(pair.get(1)?).ok()?,
+                    )),
                     single => decode_text_string(single).ok().map(|s| (s.clone(), s)),
                 })
                 .collect()
@@ -164,7 +216,9 @@ fn options(doc: &Document, dict: &Dictionary, kind: Kind, widgets: &[Widget]) ->
     for (i, w) in widgets.iter().enumerate() {
         let Some(state) = &w.on_state else { continue };
         if out.iter().all(|(s, _)| s != state) {
-            let label = listed.get(i).map_or_else(|| state.replace('_', " "), |(_, l)| l.clone());
+            let label = listed
+                .get(i)
+                .map_or_else(|| state.replace('_', " "), |(_, l)| l.clone());
             out.push((state.clone(), label));
         }
     }
@@ -172,29 +226,77 @@ fn options(doc: &Document, dict: &Dictionary, kind: Kind, widgets: &[Widget]) ->
 }
 
 pub fn form(doc: &Document) -> Form {
-    let mut out = Form { form_id: Uuid::new_v4(), title: title(doc), sections: Vec::new(), fields: Vec::new() };
+    let mut out = Form {
+        form_id: Uuid::new_v4(),
+        title: title(doc),
+        sections: Vec::new(),
+        fields: Vec::new(),
+    };
     let mut found = fields(doc);
     // Reading order: page, then top to bottom, then left to right.
     found.sort_by(|a, b| {
-        let key = |f: &AcroField| (f.widgets[0].page, -(f.widgets[0].rect[3] / 6.0).round() as i64, f.widgets[0].rect[0] as i64);
+        let key = |f: &AcroField| {
+            (
+                f.widgets[0].page,
+                -(f.widgets[0].rect[3] / 6.0).round() as i64,
+                f.widgets[0].rect[0] as i64,
+            )
+        };
         key(a).cmp(&key(b))
     });
     for f in found {
         let (group, leaf) = f.name.rsplit_once('.').unwrap_or(("", &f.name));
-        let section = if group.is_empty() { "general".to_owned() } else { slug(group) };
+        let section = if group.is_empty() {
+            "general".to_owned()
+        } else {
+            slug(group)
+        };
         if out.sections.iter().all(|s| s.id != section) {
-            let title = if group.is_empty() { "General".to_owned() } else { sentence(group) };
-            out.sections.push(Section { id: section.clone(), title });
+            let title = if group.is_empty() {
+                "General".to_owned()
+            } else {
+                sentence(group)
+            };
+            out.sections.push(Section {
+                id: section.clone(),
+                title,
+            });
         }
         let (label, marked) = clean_label(f.tooltip.as_deref().unwrap_or(leaf));
         let (mut kind, mut validation) = infer(&label);
         let mut options = None;
+        // Where each option's tick goes, so the preview can show it.
+        let boxes = if f.kind == Kind::Button && f.options.len() > 1 {
+            let label = |w: &Widget| {
+                f.options
+                    .iter()
+                    .find(|(state, _)| Some(state) == w.on_state.as_ref())
+                    .map(|(_, l)| l.clone())
+            };
+            f.widgets
+                .iter()
+                .filter_map(|w| {
+                    Some(TickBox {
+                        option: label(w)?,
+                        bbox: w.rect,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         match f.kind {
             Kind::Text => validation.max_length = f.max_len,
             Kind::Button if f.options.len() < 2 => kind = FieldType::YesNo,
             _ => {
                 kind = FieldType::Choice;
-                options = Some(f.options.iter().map(|(_, l)| l.clone()).filter(|l| !l.trim().is_empty()).collect());
+                options = Some(
+                    f.options
+                        .iter()
+                        .map(|(_, l)| l.clone())
+                        .filter(|l| !l.trim().is_empty())
+                        .collect(),
+                );
             }
         }
         out.fields.push(Field {
@@ -210,7 +312,7 @@ pub fn form(doc: &Document) -> Form {
             page: f.widgets[0].page,
             bbox: f.widgets[0].rect,
             acroform_name: Some(f.name),
-            boxes: Vec::new(),
+            boxes,
             value: None,
             status: Status::Empty,
         });
@@ -221,7 +323,10 @@ pub fn form(doc: &Document) -> Form {
 fn sentence(name: &str) -> String {
     let words = name.replace(['_', '.'], " ");
     let mut chars = words.chars();
-    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 fn title(doc: &Document) -> String {

@@ -29,7 +29,9 @@ pub struct Gemini {
 #[async_trait]
 impl VoiceAgent for Gemini {
     async fn connect(&self, config: SessionConfig) -> Result<Session, Error> {
-        tokio::time::timeout(CONNECT_TIMEOUT, self.open(config)).await.map_err(|_| Error::Timeout)?
+        tokio::time::timeout(CONNECT_TIMEOUT, self.open(config))
+            .await
+            .map_err(|_| Error::Timeout)?
     }
 }
 
@@ -40,7 +42,10 @@ impl Gemini {
             tungstenite::Error::Http(response) => Error::Refused(response.status().as_u16()),
             _ => Error::Connect,
         })?;
-        socket.send(text(&self.setup(&config))).await.map_err(|_| Error::Connect)?;
+        socket
+            .send(text(&self.setup(&config)))
+            .await
+            .map_err(|_| Error::Connect)?;
         loop {
             match socket.next().await {
                 Some(Ok(Message::Close(frame))) => {
@@ -98,7 +103,10 @@ impl Gemini {
             let _ = events.send(Event::Closed).await;
             let _ = socket.close(None).await;
         });
-        Ok(Session { input, events: receiver })
+        Ok(Session {
+            input,
+            events: receiver,
+        })
     }
 
     fn setup(&self, config: &SessionConfig) -> Value {
@@ -107,7 +115,8 @@ impl Gemini {
             .iter()
             .map(|t| {
                 // Blocking makes the agent wait for the result before it speaks again.
-                let mut tool = json!({ "name": t.name, "description": t.description, "behavior": "BLOCKING" });
+                let mut tool =
+                    json!({ "name": t.name, "description": t.description, "behavior": "BLOCKING" });
                 if let Some(parameters) = &t.parameters {
                     tool["parameters"] = parameters.clone();
                 }
@@ -116,9 +125,13 @@ impl Gemini {
             .collect();
         let mut generation = json!({ "responseModalities": ["AUDIO"] });
         if let Some(voice) = &self.voice {
-            generation["speechConfig"] = json!({ "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": voice } } });
+            generation["speechConfig"] =
+                json!({ "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": voice } } });
         }
-        let resumption = config.resume.as_ref().map_or_else(|| json!({}), |h| json!({ "handle": h }));
+        let resumption = config
+            .resume
+            .as_ref()
+            .map_or_else(|| json!({}), |h| json!({ "handle": h }));
         json!({ "setup": {
             "model": format!("models/{}", self.model),
             "generationConfig": generation,
@@ -146,8 +159,10 @@ fn encode(input: Input) -> Value {
             json!({ "clientContent": { "turns": [{ "role": "user", "parts": [{ "text": said }] }], "turnComplete": true } })
         }
         Input::ToolResults(results) => {
-            let responses: Vec<Value> =
-                results.into_iter().map(|r| json!({ "id": r.id, "name": r.name, "response": r.response })).collect();
+            let responses: Vec<Value> = results
+                .into_iter()
+                .map(|r| json!({ "id": r.id, "name": r.name, "response": r.response }))
+                .collect();
             json!({ "toolResponse": { "functionResponses": responses } })
         }
     }
@@ -233,13 +248,22 @@ fn parse(message: &Message) -> Option<ServerMessage> {
         _ => return None,
     };
     serde_json::from_slice(bytes)
-        .inspect_err(|e| tracing::warn!(line = e.line(), column = e.column(), "unreadable voice service message"))
+        .inspect_err(|e| {
+            tracing::warn!(
+                line = e.line(),
+                column = e.column(),
+                "unreadable voice service message"
+            )
+        })
         .ok()
 }
 
 fn decode(message: ServerMessage) -> Vec<Event> {
     let mut out = Vec::new();
-    if let Some(update) = message.session_resumption_update.filter(|u| u.resumable && !u.new_handle.is_empty()) {
+    if let Some(update) = message
+        .session_resumption_update
+        .filter(|u| u.resumable && !u.new_handle.is_empty())
+    {
         out.push(Event::Resumable(update.new_handle));
     }
     if let Some(content) = message.server_content {
@@ -252,8 +276,16 @@ fn decode(message: ServerMessage) -> Vec<Event> {
         if let Some(t) = content.output_transcription.filter(|t| !t.text.is_empty()) {
             out.push(Event::AgentSaid(t.text));
         }
-        let blobs = content.model_turn.into_iter().flat_map(|t| t.parts).filter_map(|p| p.inline_data);
-        out.extend(blobs.filter_map(|b| BASE64_STANDARD.decode(b.data).ok()).map(Event::Audio));
+        let blobs = content
+            .model_turn
+            .into_iter()
+            .flat_map(|t| t.parts)
+            .filter_map(|p| p.inline_data);
+        out.extend(
+            blobs
+                .filter_map(|b| BASE64_STANDARD.decode(b.data).ok())
+                .map(Event::Audio),
+        );
         if content.turn_complete {
             out.push(Event::TurnComplete);
         }
@@ -263,7 +295,14 @@ fn decode(message: ServerMessage) -> Vec<Event> {
     }
     if let Some(call) = message.tool_call {
         out.push(Event::ToolCalls(
-            call.function_calls.into_iter().map(|c| ToolCall { id: c.id, name: c.name, args: c.args }).collect(),
+            call.function_calls
+                .into_iter()
+                .map(|c| ToolCall {
+                    id: c.id,
+                    name: c.name,
+                    args: c.args,
+                })
+                .collect(),
         ));
     }
     if message.go_away.is_some() {

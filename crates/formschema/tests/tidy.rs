@@ -9,12 +9,22 @@ struct Script(Mutex<Vec<String>>);
 #[async_trait]
 impl TextModel for Script {
     async fn json(&self, _: &str, _: &Value) -> Result<String, Error> {
-        self.0.lock().unwrap().pop().ok_or_else(|| Error::Model("asked too often".into()))
+        self.0
+            .lock()
+            .unwrap()
+            .pop()
+            .ok_or_else(|| Error::Model("asked too often".into()))
     }
 }
 
 fn form() -> Form {
-    read(&open(include_bytes!("../../../samples/patient-registration.pdf"), 10).unwrap())
+    read(
+        &open(
+            include_bytes!("../../../samples/patient-registration.pdf"),
+            10,
+        )
+        .unwrap(),
+    )
 }
 
 fn reply(form: &Form, change: impl Fn(&mut Value)) -> String {
@@ -41,8 +51,17 @@ async fn retries_once_then_keeps_facts_from_the_pdf() {
     assert_eq!(form.title, "Registration");
     assert_eq!(form.sections.len(), 1);
     for (new, old) in form.fields.iter().zip(&before.fields) {
-        assert_eq!(new.required, old.required, "{}: the model cannot make a field optional", new.id);
-        assert_eq!((new.kind, &new.options, new.bbox), (old.kind, &old.options, old.bbox), "{}", new.id);
+        assert_eq!(
+            new.required, old.required,
+            "{}: the model cannot make a field optional",
+            new.id
+        );
+        assert_eq!(
+            (new.kind, &new.options, new.bbox),
+            (old.kind, &old.options, old.bbox),
+            "{}",
+            new.id
+        );
     }
     assert_eq!(form.fields[1].kind, FieldType::Date);
 }

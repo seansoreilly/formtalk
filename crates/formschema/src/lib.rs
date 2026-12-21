@@ -60,7 +60,7 @@ pub struct Field {
     pub acroform_name: Option<String>,
     pub page: u32,
     pub bbox: Rect,
-    /// Tick boxes on forms without fillable fields.
+    /// Where to tick for each option.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub boxes: Vec<TickBox>,
     pub value: Option<String>,
@@ -150,7 +150,12 @@ fn infer(label: &str) -> (FieldType, Rules) {
 fn rules_for(kind: FieldType, label: &str) -> Rules {
     let lower = label.to_lowercase();
     if kind == FieldType::Date && (lower.contains("birth") || lower.contains("dob")) {
-        return Rules { not_future: true, min_age: Some(0), max_age: Some(120), ..Rules::default() };
+        return Rules {
+            not_future: true,
+            min_age: Some(0),
+            max_age: Some(120),
+            ..Rules::default()
+        };
     }
     Rules::default()
 }
@@ -170,7 +175,11 @@ fn slug(text: &str) -> String {
         .map(String::from)
         .collect();
     let joined: String = parts.join("_").chars().take(48).collect();
-    if joined.is_empty() { "field".into() } else { joined }
+    if joined.is_empty() {
+        "field".into()
+    } else {
+        joined
+    }
 }
 
 fn unique_id(base: &str, taken: &[Field]) -> String {
@@ -179,13 +188,19 @@ fn unique_id(base: &str, taken: &[Field]) -> String {
     if free(&base) {
         return base;
     }
-    (2..).map(|n| format!("{base}_{n}")).find(|id| free(id)).unwrap_or(base)
+    (2..)
+        .map(|n| format!("{base}_{n}"))
+        .find(|id| free(id))
+        .unwrap_or(base)
 }
 
 /// Strips the markers forms use for required fields. Returns whether one was present.
 fn clean_label(raw: &str) -> (String, bool) {
     let required = raw.contains('*') || raw.to_lowercase().contains("(required)");
-    let text = raw.replace(['*', '_'], " ").replace("(required)", "").replace("(Required)", "");
+    let text = raw
+        .replace(['*', '_'], " ")
+        .replace("(required)", "")
+        .replace("(Required)", "");
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     (text.trim_end_matches([':', '.', ' ']).to_owned(), required)
 }

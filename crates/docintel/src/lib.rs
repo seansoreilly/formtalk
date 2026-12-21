@@ -117,21 +117,34 @@ pub struct Client {
 
 impl Client {
     pub fn new(http: reqwest::Client, endpoint: &str, key: String) -> Self {
-        Self { http, endpoint: endpoint.trim_end_matches('/').to_owned(), key }
+        Self {
+            http,
+            endpoint: endpoint.trim_end_matches('/').to_owned(),
+            key,
+        }
     }
 
     async fn poll(&self, location: &str) -> Result<Analysis, Error> {
         let mut wait = MIN_POLL;
         loop {
             tokio::time::sleep(wait).await;
-            let response = self.http.get(location).header("Ocp-Apim-Subscription-Key", &self.key).send().await?;
+            let response = self
+                .http
+                .get(location)
+                .header("Ocp-Apim-Subscription-Key", &self.key)
+                .send()
+                .await?;
             wait = retry_after(&response);
             if response.status().as_u16() == 429 {
                 continue;
             }
             let operation: Operation = read(response).await?;
             match operation.status.as_str() {
-                "succeeded" => return operation.analyze_result.ok_or_else(|| Error::Failed("empty result".into())),
+                "succeeded" => {
+                    return operation
+                        .analyze_result
+                        .ok_or_else(|| Error::Failed("empty result".into()));
+                }
                 "notStarted" | "running" => {}
                 other => {
                     let code = operation.error.map(|e| e.code).filter(|c| !c.is_empty());
@@ -164,16 +177,27 @@ impl Analyzer for Client {
             .headers()
             .get("operation-location")
             .and_then(|v| v.to_str().ok())
-            .filter(|l| l.strip_prefix(&self.endpoint).is_some_and(|rest| rest.starts_with('/')))
+            .filter(|l| {
+                l.strip_prefix(&self.endpoint)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
             .ok_or(Error::Location)?
             .to_owned();
-        tokio::time::timeout(TIMEOUT, self.poll(&location)).await.map_err(|_| Error::Timeout)?
+        tokio::time::timeout(TIMEOUT, self.poll(&location))
+            .await
+            .map_err(|_| Error::Timeout)?
     }
 }
 
 fn retry_after(response: &reqwest::Response) -> Duration {
-    let seconds = response.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
-    seconds.map_or(MIN_POLL, Duration::from_secs).clamp(MIN_POLL, Duration::from_secs(15))
+    let seconds = response
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok());
+    seconds
+        .map_or(MIN_POLL, Duration::from_secs)
+        .clamp(MIN_POLL, Duration::from_secs(15))
 }
 
 async fn read<T: DeserializeOwned>(response: reqwest::Response) -> Result<T, Error> {

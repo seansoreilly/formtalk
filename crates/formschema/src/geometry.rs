@@ -17,8 +17,13 @@ impl PageBox {
             .or_else(|| inherited(doc, page, b"MediaBox"))
             .and_then(|o| rect(doc, o))
             .unwrap_or([0.0, 0.0, 595.0, 842.0]);
-        let rotate = inherited(doc, page, b"Rotate").and_then(|o| o.as_i64().ok()).unwrap_or(0);
-        Self { rect, rotate: rotate.rem_euclid(360) / 90 * 90 }
+        let rotate = inherited(doc, page, b"Rotate")
+            .and_then(|o| o.as_i64().ok())
+            .unwrap_or(0);
+        Self {
+            rect,
+            rotate: rotate.rem_euclid(360) / 90 * 90,
+        }
     }
 
     /// Bounding box of a displayed polygon, in unrotated page points.
@@ -41,7 +46,12 @@ pub fn bounds(polygon: &[f32]) -> Option<[f32; 4]> {
     }
     let mut out = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     for p in polygon.as_chunks::<2>().0 {
-        out = [out[0].min(p[0]), out[1].min(p[1]), out[2].max(p[0]), out[3].max(p[1])];
+        out = [
+            out[0].min(p[0]),
+            out[1].min(p[1]),
+            out[2].max(p[0]),
+            out[3].max(p[1]),
+        ];
     }
     Some(out)
 }
@@ -56,7 +66,9 @@ pub fn rect(doc: &Document, object: &Object) -> Option<Rect> {
         .iter()
         .filter_map(|v| doc.dereference(v).ok()?.1.as_float().ok())
         .collect();
-    let [a, b, c, d] = values[..] else { return None };
+    let [a, b, c, d] = values[..] else {
+        return None;
+    };
     Some([a.min(c), b.min(d), a.max(c), b.max(d)])
 }
 

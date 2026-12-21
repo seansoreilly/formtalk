@@ -41,14 +41,21 @@ pub fn blocks(page: u32, text: &str) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::new();
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let starts_upper = line.chars().next().is_some_and(char::is_uppercase);
-        let continues = out.last().is_some_and(|b| !b.heading && !b.text.ends_with(['.', '?', '!', ':']));
-        let heading = starts_upper && !continues && line.len() < 60 && !line.ends_with(['.', '?', '!', ',']);
+        let continues = out
+            .last()
+            .is_some_and(|b| !b.heading && !b.text.ends_with(['.', '?', '!', ':']));
+        let heading =
+            starts_upper && !continues && line.len() < 60 && !line.ends_with(['.', '?', '!', ',']);
         match out.last_mut() {
             Some(last) if !heading && !last.heading => {
                 last.text.push(' ');
                 last.text.push_str(line);
             }
-            _ => out.push(Block { page, heading, text: line.to_owned() }),
+            _ => out.push(Block {
+                page,
+                heading,
+                text: line.to_owned(),
+            }),
         }
     }
     out
@@ -68,11 +75,19 @@ pub fn chunk(blocks: &[Block]) -> Vec<Chunk> {
         let mut text = String::new();
         for sentence in block.text.split_inclusive(". ") {
             if !text.is_empty() && text.len() + sentence.len() > MAX_CHARS {
-                out.push(Chunk { page: block.page, heading: heading.clone(), text: std::mem::take(&mut text).trim().to_owned() });
+                out.push(Chunk {
+                    page: block.page,
+                    heading: heading.clone(),
+                    text: std::mem::take(&mut text).trim().to_owned(),
+                });
             }
             text.push_str(sentence);
         }
-        out.push(Chunk { page: block.page, heading: heading.clone(), text: text.trim().to_owned() });
+        out.push(Chunk {
+            page: block.page,
+            heading: heading.clone(),
+            text: text.trim().to_owned(),
+        });
     }
     out
 }
@@ -88,8 +103,15 @@ impl Index {
     pub async fn build(chunks: Vec<Chunk>, embedder: Option<&dyn Embedder>) -> Self {
         let mut vectors = None;
         if let Some(embedder) = embedder.filter(|_| !chunks.is_empty()) {
-            let texts: Vec<String> = chunks.iter().map(|c| format!("title: {} | text: {}", c.heading, c.text)).collect();
-            vectors = embedder.embed(&texts).await.ok().filter(|v| v.len() == chunks.len());
+            let texts: Vec<String> = chunks
+                .iter()
+                .map(|c| format!("title: {} | text: {}", c.heading, c.text))
+                .collect();
+            vectors = embedder
+                .embed(&texts)
+                .await
+                .ok()
+                .filter(|v| v.len() == chunks.len());
         }
         Self { chunks, vectors }
     }
@@ -104,34 +126,57 @@ impl Index {
 
     pub async fn search(&self, query: &str, embedder: Option<&dyn Embedder>) -> Vec<Chunk> {
         if let (Some(vectors), Some(embedder)) = (&self.vectors, embedder)
-            && let Ok(found) = embedder.embed(&[format!("task: search result | query: {query}")]).await
+            && let Ok(found) = embedder
+                .embed(&[format!("task: search result | query: {query}")])
+                .await
             && let Some(q) = found.first()
         {
             return self.best(vectors.iter().map(|v| cosine(q, v)), MIN_COSINE);
         }
         let wanted = keywords(query);
-        let sets: Vec<HashSet<String>> = self.chunks.iter().map(|c| keywords(&format!("{} {}", c.heading, c.text))).collect();
+        let sets: Vec<HashSet<String>> = self
+            .chunks
+            .iter()
+            .map(|c| keywords(&format!("{} {}", c.heading, c.text)))
+            .collect();
         // Words found in fewer passages say more about which one is wanted.
         let weight = |w: &String| 1.0 / sets.iter().filter(|s| s.contains(w)).count().max(1) as f32;
-        self.best(sets.iter().map(|s| wanted.intersection(s).map(weight).sum()), 0.01)
+        self.best(
+            sets.iter()
+                .map(|s| wanted.intersection(s).map(weight).sum()),
+            0.01,
+        )
     }
 
     fn best(&self, scores: impl Iterator<Item = f32>, least: f32) -> Vec<Chunk> {
-        let mut ranked: Vec<(f32, &Chunk)> = scores.zip(&self.chunks).filter(|(s, _)| *s >= least).collect();
+        let mut ranked: Vec<(f32, &Chunk)> = scores
+            .zip(&self.chunks)
+            .filter(|(s, _)| *s >= least)
+            .collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-        ranked.into_iter().take(RESULTS).map(|(_, c)| c.clone()).collect()
+        ranked
+            .into_iter()
+            .take(RESULTS)
+            .map(|(_, c)| c.clone())
+            .collect()
     }
 }
 
 fn keywords(text: &str) -> HashSet<String> {
     const COMMON: [&str; 24] = [
-        "the", "and", "you", "your", "for", "what", "does", "this", "that", "mean", "with", "from", "are", "can", "how", "which", "who", "where",
-        "should", "have", "need", "will", "they", "when",
+        "the", "and", "you", "your", "for", "what", "does", "this", "that", "mean", "with", "from",
+        "are", "can", "how", "which", "who", "where", "should", "have", "need", "will", "they",
+        "when",
     ];
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.len() > 2 && !COMMON.contains(w))
-        .map(|w| w.strip_suffix('s').filter(|w| w.len() > 3).unwrap_or(w).to_owned())
+        .map(|w| {
+            w.strip_suffix('s')
+                .filter(|w| w.len() > 3)
+                .unwrap_or(w)
+                .to_owned()
+        })
         .collect()
 }
 
@@ -139,7 +184,11 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
     let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
     let norm = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt();
     let size = norm(a) * norm(b);
-    if a.len() != b.len() || size == 0.0 { 0.0 } else { dot / size }
+    if a.len() != b.len() || size == 0.0 {
+        0.0
+    } else {
+        dot / size
+    }
 }
 
 pub struct Gemini {
@@ -163,7 +212,10 @@ struct Embedding {
 impl Embedder for Gemini {
     async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, Error> {
         let model = format!("models/{}", self.model);
-        let requests: Vec<_> = texts.iter().map(|t| json!({ "model": model, "content": { "parts": [{ "text": t }] } })).collect();
+        let requests: Vec<_> = texts
+            .iter()
+            .map(|t| json!({ "model": model, "content": { "parts": [{ "text": t }] } }))
+            .collect();
         let failed = |e: reqwest::Error| Error(e.without_url().to_string());
         let reply: Embeddings = self
             .http

@@ -20,21 +20,41 @@ async fn start(change: impl FnOnce(&mut Config)) -> String {
     let state = App::new(config).await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>()).await });
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app(state).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+    });
     format!("127.0.0.1:{}", address.port())
 }
 
 async fn post(host: &str, pdf: Vec<u8>) -> reqwest::Response {
-    let form = multipart::Form::new().part("file", multipart::Part::bytes(pdf).file_name("form.pdf"));
-    Client::new().post(format!("http://{host}/api/forms")).multipart(form).send().await.unwrap()
+    let form =
+        multipart::Form::new().part("file", multipart::Part::bytes(pdf).file_name("form.pdf"));
+    Client::new()
+        .post(format!("http://{host}/api/forms"))
+        .multipart(form)
+        .send()
+        .await
+        .unwrap()
 }
 
 /// Uploads and waits until the form is ready. Returns its address and contents.
 async fn upload(host: &str, pdf: &[u8]) -> (String, Value) {
     let created: Value = post(host, pdf.to_vec()).await.json().await.unwrap();
-    let url = format!("{host}/api/forms/{}", created["form"]["form_id"].as_str().unwrap());
+    let url = format!(
+        "{host}/api/forms/{}",
+        created["form"]["form_id"].as_str().unwrap()
+    );
     for _ in 0..100 {
-        let now: Value = reqwest::get(format!("http://{url}")).await.unwrap().json().await.unwrap();
+        let now: Value = reqwest::get(format!("http://{url}"))
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         if now["reading"] == false {
             return (url, now);
         }
@@ -60,8 +80,13 @@ impl Talk {
     async fn until(&mut self, last: &str) -> Vec<Value> {
         let mut seen = Vec::new();
         loop {
-            let message = tokio::time::timeout(Duration::from_secs(10), self.0.next()).await.unwrap_or_else(|_| panic!("no {last}: {seen:?}"));
-            match message.unwrap_or_else(|| panic!("closed before {last}: {seen:?}")).unwrap() {
+            let message = tokio::time::timeout(Duration::from_secs(10), self.0.next())
+                .await
+                .unwrap_or_else(|_| panic!("no {last}: {seen:?}"));
+            match message
+                .unwrap_or_else(|| panic!("closed before {last}: {seen:?}"))
+                .unwrap()
+            {
                 Message::Text(t) => {
                     let value: Value = serde_json::from_str(&t).unwrap();
                     let done = value["type"] == last;
@@ -83,7 +108,11 @@ impl Talk {
 }
 
 fn reply(messages: &[Value]) -> &str {
-    messages.iter().rfind(|m| m["type"] == "caption").and_then(|m| m["text"].as_str()).unwrap_or_default()
+    messages
+        .iter()
+        .rfind(|m| m["type"] == "caption")
+        .and_then(|m| m["text"].as_str())
+        .unwrap_or_default()
 }
 
 #[tokio::test]
@@ -102,21 +131,49 @@ async fn the_whole_interview() {
 
     talk.say("Jane Citizen").await;
     let future = talk.say("3 March 2085").await;
-    assert!(reply(&future).starts_with("That date is in the future."), "{}", reply(&future));
+    assert!(
+        reply(&future).starts_with("That date is in the future."),
+        "{}",
+        reply(&future)
+    );
     talk.say("third of March eighty-five").await;
     let help = talk.say("What's a Medicare IRN?").await;
-    assert!(reply(&help).contains("page 2") && reply(&help).contains("single digit"), "{}", reply(&help));
+    assert!(
+        reply(&help).contains("page 2") && reply(&help).contains("single digit"),
+        "{}",
+        reply(&help)
+    );
 
     // The service drops the connection part way. Answers must survive.
     let back = talk.say(live::mock::DROP).await;
-    assert!(reply(&back).ends_with("What should I put for Sex?"), "{}", reply(&back));
+    assert!(
+        reply(&back).ends_with("What should I put for Sex?"),
+        "{}",
+        reply(&back)
+    );
     talk.say("female").await;
     for answer in [
-        "jane at example dot com", "0412 345 678", "1 Sample Street", "Sampleville", "New South Wales", "2000", "2123 45670 1", "one", "skip",
-        "Sam Citizen", "skip", "oh four one two triple three double seven eight", "None", "skip",
+        "jane at example dot com",
+        "0412 345 678",
+        "1 Sample Street",
+        "Sampleville",
+        "New South Wales",
+        "2000",
+        "2123 45670 1",
+        "one",
+        "skip",
+        "Sam Citizen",
+        "skip",
+        "oh four one two triple three double seven eight",
+        "None",
+        "skip",
     ] {
         let heard = talk.say(answer).await;
-        assert!(!reply(&heard).contains("say it again"), "{answer}: {}", reply(&heard));
+        assert!(
+            !reply(&heard).contains("say it again"),
+            "{answer}: {}",
+            reply(&heard)
+        );
     }
     let last = talk.say("yes please").await;
     assert!(last.iter().any(|m| m["type"] == "review"), "{last:?}");
@@ -125,9 +182,13 @@ async fn the_whole_interview() {
     assert_eq!(filled.status(), StatusCode::OK);
     let doc = lopdf::Document::load_mem(&filled.bytes().await.unwrap()).unwrap();
     let value = |name: &str| {
-        let field = formschema::acroform::fields(&doc).into_iter().find(|f| f.name == name).unwrap();
+        let field = formschema::acroform::fields(&doc)
+            .into_iter()
+            .find(|f| f.name == name)
+            .unwrap();
         let stored = doc.get_dictionary(field.id).unwrap().get(b"V").unwrap();
-        lopdf::decode_text_string(stored).unwrap_or_else(|_| String::from_utf8_lossy(stored.as_name().unwrap()).into_owned())
+        lopdf::decode_text_string(stored)
+            .unwrap_or_else(|_| String::from_utf8_lossy(stored.as_name().unwrap()).into_owned())
     };
     assert_eq!(value("personal.full_name"), "Jane Citizen");
     assert_eq!(value("personal.date_of_birth"), "03/03/1985");
@@ -146,7 +207,13 @@ async fn answers_survive_leaving_and_coming_back() {
     talk.until("turn_complete").await;
     talk.say("Jane Citizen").await;
     let mut second = Talk::start(&url, "").await;
-    assert!(second.until("ended").await.iter().any(|m| m["message"] == "This form is already in a call."));
+    assert!(
+        second
+            .until("ended")
+            .await
+            .iter()
+            .any(|m| m["message"] == "This form is already in a call.")
+    );
     talk.0.close(None).await.unwrap();
     drop(talk);
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -167,7 +234,12 @@ async fn three_failures_move_a_required_question_to_review() {
         talk.say("yesterday").await;
     }
     let status = talk.say("female").await;
-    assert!(status.iter().any(|m| m["type"] == "field" && m["field"]["id"] == "sex" && m["field"]["value"] == "Female"), "{status:?}");
+    assert!(
+        status.iter().any(|m| m["type"] == "field"
+            && m["field"]["id"] == "sex"
+            && m["field"]["value"] == "Female"),
+        "{status:?}"
+    );
 }
 
 #[tokio::test]
@@ -175,12 +247,24 @@ async fn typed_corrections_use_the_same_checks() {
     let host = start(|_| {}).await;
     let (url, _) = upload(&host, REGISTRATION).await;
     let edit = |field: &'static str, value: &'static str| {
-        let request = Client::new().patch(format!("http://{url}/fields/{field}")).json(&json!({ "value": value }));
+        let request = Client::new()
+            .patch(format!("http://{url}/fields/{field}"))
+            .json(&json!({ "value": value }));
         async move { request.send().await.unwrap() }
     };
-    assert_eq!(edit("medicare_number", "2123 45671 1").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    let saved: Value = edit("medicare_number", "2123456701").await.json().await.unwrap();
-    assert_eq!((&saved["field"]["value"], &saved["field"]["status"]), (&json!("2123 45670 1"), &json!("confirmed")));
+    assert_eq!(
+        edit("medicare_number", "2123 45671 1").await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let saved: Value = edit("medicare_number", "2123456701")
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        (&saved["field"]["value"], &saved["field"]["status"]),
+        (&json!("2123 45670 1"), &json!("confirmed"))
+    );
     let cleared: Value = edit("medicare_number", "").await.json().await.unwrap();
     assert_eq!(cleared["field"]["status"], "empty");
     assert_eq!(edit("nope", "x").await.status(), StatusCode::NOT_FOUND);
@@ -192,8 +276,18 @@ async fn scanned_sample_and_forgetting() {
     let (url, ready) = upload(&host, SCAN).await;
     assert_eq!(ready["form"]["fields"].as_array().unwrap().len(), 8);
     assert_eq!(ready["form"]["title"], "Insurance Claim");
-    Client::new().delete(format!("http://{url}")).send().await.unwrap();
-    assert_eq!(reqwest::get(format!("http://{url}/original")).await.unwrap().status(), StatusCode::NOT_FOUND);
+    Client::new()
+        .delete(format!("http://{url}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        reqwest::get(format!("http://{url}/original"))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]
@@ -204,15 +298,34 @@ async fn limits() {
         c.max_voice_sessions = 0;
     })
     .await;
-    assert_eq!(post(&host, b"hello".to_vec()).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(post(&host, vec![b'x'; 10 * 1024 * 1024 + 1]).await.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        post(&host, b"hello".to_vec()).await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        post(&host, vec![b'x'; 10 * 1024 * 1024 + 1]).await.status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
     let (url, _) = upload(&host, REGISTRATION).await;
     let refused = |code: &'static str| {
         let url = url.clone();
-        async move { Talk::start(&url, code).await.until("error").await.pop().unwrap()["message"].as_str().unwrap().to_owned() }
+        async move {
+            Talk::start(&url, code)
+                .await
+                .until("error")
+                .await
+                .pop()
+                .unwrap()["message"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
     };
     assert_eq!(refused("koala").await, "That access code isn't right.");
     assert!(refused("wombat").await.starts_with("The demo is busy"));
     post(&host, b"hello".to_vec()).await;
-    assert_eq!(post(&host, REGISTRATION.to_vec()).await.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        post(&host, REGISTRATION.to_vec()).await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
 }

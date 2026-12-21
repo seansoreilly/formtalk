@@ -1,2 +1,90 @@
-# formtalk
-Upload a PDF form, talk to a voice agent, get the original form back filled in. Demo, synthetic data only.
+# FormTalk
+
+Upload a PDF form, answer its questions out loud, and get the same form back filled in.
+
+![The form fills in as answers are given](docs/interview.png)
+
+Forms are a barrier for people with low literacy, low vision, English as a second language, or not much time. FormTalk reads the form, interviews you, checks each answer, and writes the answers onto the original PDF.
+
+**This is a demo. Use made-up details only.**
+
+## Status
+
+| Part | State |
+|---|---|
+| Fillable forms: read, interview, review, fill, download | Works, tested end to end against a scripted agent |
+| Scanned forms: answer placement | Tested with a hand-made layout file, not yet with real Document Intelligence output |
+| Live voice with Gemini | Written to the published API, not yet run against the real service |
+| Azure deployment | Terraform validates, never applied |
+| Traces in Application Insights, evaluation numbers | Not built yet |
+
+Filled forms have been checked in Chrome and macOS Quick Look, but not in Acrobat.
+
+## Run it
+
+You need Rust and Node.
+
+```sh
+npm ci --prefix web && npm run build --prefix web
+cargo run --bin formtalk
+```
+
+Open http://127.0.0.1:8080. Without keys it runs in **practice mode**: a scripted helper stands in for the voice agent, and you type your answers.
+
+For real voice, copy `.env.example` to `.env` and add a Gemini API key. For scanned forms, add an Azure AI Document Intelligence endpoint and key. The free tiers are enough for trying it out: Gemini Live allows 20 requests a day, and Document Intelligence reads the first two pages of each form. Google may use free-tier content to improve its products.
+
+## How it works
+
+```mermaid
+flowchart LR
+  B[Browser] <-->|audio and events| S[Rust server]
+  S <-->|WebSocket| G[Gemini Live]
+  S -->|REST| D[Document Intelligence]
+  S -->|REST| T[Gemini text and embeddings]
+  S --> P[Original PDF, filled in]
+```
+
+- **The server sits between the browser and Gemini.** API keys never reach the browser, and tools run next to the form's state.
+- **The agent can't save an answer by itself.** It calls `record_answer`, and plain Rust code checks and formats the value. A date in the future or a Medicare number with a wrong check digit comes back with a reason to say aloud.
+- **Fields come from the PDF first.** Fillable forms show their questions straight away. Document Intelligence and a text model then improve labels and wording, but they can't change what the PDF says about lists, tick boxes or required fields.
+- **Questions about the form are answered from its own notes,** with the page number.
+- **Forms live in memory only,** for up to 30 minutes. Logs contain field names and results, never answers.
+
+| Crate | Job |
+|---|---|
+| `validators` | Checks and formats answers, including spoken ones like "third of March eighty-five" |
+| `formschema` | Reads fields, merges in the page layout, tidies the wording |
+| `docintel` | Document Intelligence client |
+| `live` | `VoiceAgent` trait, Gemini Live client, scripted stand-in |
+| `rag` | Finds passages in the form's notes |
+| `pdffill` | Writes answers into fillable, flat and scanned PDFs |
+| `server` | Uploads, voice sessions, tools, limits |
+
+## Test it
+
+```sh
+cargo test --workspace
+npm test --prefix web
+```
+
+No test uses a real API or needs a key.
+
+## Limits
+
+- Letters outside Western European alphabets can't be drawn on the form yet. The app tells you which answers are affected.
+- Signature fields are left blank.
+- On scanned forms, answers are lined up with the labels and tick boxes, because the layout service doesn't report empty boxes. Check the preview before you download.
+- Sessions are in memory, so the app runs as a single copy.
+
+## Real health data
+
+Don't use this with any. Gemini is hosted by Google, outside Azure and possibly outside Australia. A real service would need speech and language models hosted in Australia. The voice service sits behind one trait, so swapping it means writing one module.
+
+## Deploy to Azure
+
+`infra/` creates a container registry, Container Apps, Key Vault, Application Insights and Document Intelligence. The registry has a fixed monthly cost even when nothing is running. Set `document_location` if Document Intelligence isn't offered in your region.
+
+1. Run `terraform apply` with your `subscription_id` and a `suffix`.
+2. Add `gemini-api-key`, `di-key` and `access-code` to the Key Vault it created.
+3. Build the image and push it to the registry.
+4. Run `terraform apply` again with `image` set to the image's full address.
