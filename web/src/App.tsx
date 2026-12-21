@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
 import * as api from "./api";
 import { Call } from "./call";
 import { addCaption, endTurn, type Line } from "./captions";
@@ -21,7 +20,6 @@ export function App(): ReactElement {
   const [settings, setSettings] = useState<api.Settings | null>(null);
   const [view, setView] = useState<api.FormView | null>(null);
   const [code, setCode] = useState(() => recall("formtalk-code") ?? "");
-  const [contrast, setContrast] = useState(() => matchMedia("(prefers-contrast: more)").matches);
 
   // A reload picks up the same form.
   const [saved, setSaved] = useState(() => recall("formtalk-form"));
@@ -48,19 +46,12 @@ export function App(): ReactElement {
     remember("formtalk-form", next.form.form_id);
     setView(next);
   };
-  useEffect(() => {
-    document.documentElement.dataset.contrast = contrast ? "high" : "normal";
-  }, [contrast]);
 
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 desk:px-9">
         <strong className="text-2xl text-primary">FormTalk</strong>
         <p>Demo only. Use made-up details.</p>
-        <div className="flex items-center gap-3 desk:ml-auto">
-          <Switch id="contrast" checked={contrast} onCheckedChange={setContrast} />
-          <Label htmlFor="contrast">High contrast</Label>
-        </div>
       </header>
       {view ? (
         <Workspace

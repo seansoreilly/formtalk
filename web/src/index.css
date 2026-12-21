@@ -29,24 +29,6 @@
   --radius: 0.75rem;
 }
 
-:root[data-contrast="high"] {
-  --background: #ffffff;
-  --foreground: #000000;
-  --card-foreground: #000000;
-  --primary: #00108a;
-  --secondary: #ffffff;
-  --secondary-foreground: #000000;
-  --muted: #ffffff;
-  --muted-foreground: #000000;
-  --destructive: #8a0000;
-  --border: #000000;
-  --input: #000000;
-  --ring: #00108a;
-  --answered: #ffffff;
-  --asking: #ffee00;
-  --attention: #ffffff;
-}
-
 @theme inline {
   --breakpoint-desk: 56rem;
   --font-sans: "Atkinson Hyperlegible", Verdana, sans-serif;
@@ -148,22 +130,5 @@
   .mark span {
     animation: none;
     transition: none;
-  }
-}
-
-/* Windows high contrast drops background colours, which is all the switch is made of. */
-@media (forced-colors: active) {
-  [data-slot="switch"] {
-    border-color: ButtonText;
-  }
-
-  [data-slot="switch-thumb"] {
-    forced-color-adjust: none;
-    background: ButtonText;
-  }
-
-  [data-slot="switch"][data-state="checked"] {
-    forced-color-adjust: none;
-    background: Highlight;
   }
 }
