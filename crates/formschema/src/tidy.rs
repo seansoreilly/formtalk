@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Error, FieldType, Form, Section, rules_for, slug};
+use crate::{Error, FieldType, Form, Section, fits, rules_for, slug};
 
 #[async_trait]
 pub trait TextModel: Send + Sync {
@@ -162,8 +162,9 @@ fn apply(form: &mut Form, tidied: Tidied) {
         // What the PDF says about tick boxes and lists is fact, so only text fields can change type.
         let fixed = matches!(field.kind, FieldType::Choice | FieldType::YesNo)
             || new.kind == FieldType::Choice;
-        if !fixed && new.kind != field.kind {
-            let max_length = field.validation.max_length;
+        let max_length = field.validation.max_length;
+        let roomy = max_length.is_none_or(|room| fits(new.kind, room));
+        if !fixed && roomy && new.kind != field.kind {
             field.kind = new.kind;
             field.validation = rules_for(new.kind, &field.label);
             field.validation.max_length = max_length;

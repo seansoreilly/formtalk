@@ -185,8 +185,8 @@ fn infer(label: &str) -> (FieldType, Rules) {
 /// phone numbers over several small boxes.
 fn fits(kind: FieldType, room: usize) -> bool {
     room >= match kind {
-        FieldType::Medicare => 10,
-        FieldType::Date | FieldType::Phone => 8,
+        FieldType::Medicare | FieldType::Phone => 10,
+        FieldType::Date => 8,
         FieldType::Email => 6,
         FieldType::Postcode => 4,
         FieldType::State => 3,

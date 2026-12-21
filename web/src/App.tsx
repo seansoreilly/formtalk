@@ -382,7 +382,9 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
 
   const open = form.fields.filter((f) => !f.value && f.status !== "skipped");
   const missing = form.fields.filter((f) => f.required && !f.value).length;
-  const current = live ? (asking ?? open[0]?.id ?? null) : null;
+  // Answers changed on the review screen don't move the agent on, so skip a question already done.
+  const waiting = open.find((f) => f.id === asking) ?? open[0];
+  const current = live ? (waiting?.id ?? null) : null;
   const answered = form.fields.filter((f) => f.value).length;
   const agent = lines.findLast((l) => l.who === "agent");
   const user = lines.findLast((l) => l.who === "user");

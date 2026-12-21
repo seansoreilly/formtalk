@@ -586,4 +586,11 @@ fn round_two() {
         &[("0412 345 678", "0412345678")],
         &["0412 345 6789", "much too long"],
     );
+    // Spoken, it's longer than the box. Written down, it fits.
+    table(
+        T::Email,
+        &small,
+        &[("jo at a b dot com", "jo@ab.com")],
+        &["jane.citizen@example.com"],
+    );
 }
