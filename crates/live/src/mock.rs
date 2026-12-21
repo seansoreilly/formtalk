@@ -160,13 +160,21 @@ impl Agent {
             self.call("record_answer", json!({ "field_id": field, "value": said }))
                 .await?
         };
+        let status = self.call("get_form_status", json!({})).await?;
+        if result["ok"] != true && status["next"]["id"] != *field {
+            let moving_on = "Let's leave that one. You can type it when you check your answers.";
+            if status["next"].is_null() {
+                self.call("finish_interview", json!({})).await?;
+                return Some(moving_on.into());
+            }
+            return Some(format!("{moving_on} {}", ask(&status["next"])));
+        }
         if result["ok"] != true {
             return Some(format!(
                 "{} Could you say it again?",
                 result["error"].as_str().unwrap_or("That didn't work.")
             ));
         }
-        let status = self.call("get_form_status", json!({})).await?;
         if status["next"].is_null() {
             self.call("finish_interview", json!({})).await?;
             return Some("Thanks, that's everything. Please check your answers.".into());

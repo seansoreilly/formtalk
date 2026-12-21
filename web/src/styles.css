@@ -61,6 +61,10 @@ small {
   color: var(--soft);
 }
 
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
 :focus-visible {
   outline: 3px solid var(--pen);
   outline-offset: 2px;
@@ -325,6 +329,8 @@ header {
 
 .desk {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: break-word;
   gap: 1.25rem;
 }
 
@@ -336,13 +342,20 @@ header {
   gap: 0.25rem 1rem;
 }
 
+.desk-head h1 {
+  max-width: 100%;
+}
+
 .talk {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   justify-items: start;
 }
 
 .captions {
+  overflow-wrap: anywhere;
+  width: 100%;
   min-height: 11rem;
   display: flex;
   flex-direction: column;

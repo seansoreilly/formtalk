@@ -4,7 +4,14 @@ use crate::{Invalid, Validated, tokens};
 fn read(input: &str) -> Option<String> {
     let mut out = String::new();
     let mut repeat = 1;
-    for token in tokens(input) {
+    const LEAD: [&str; 14] = [
+        "my", "the", "it", "its", "s", "is", "phone", "mobile", "number", "medicare", "card",
+        "postcode", "irn", "plus",
+    ];
+    for token in tokens(input)
+        .into_iter()
+        .skip_while(|t| LEAD.contains(&t.as_str()))
+    {
         let digit = match token.as_str() {
             "double" => {
                 repeat = 2;
@@ -39,15 +46,25 @@ fn read(input: &str) -> Option<String> {
 pub fn phone(input: &str) -> Validated {
     let bad = || {
         Invalid::new(
-            "That doesn't look like an Australian phone number. It should have ten digits, starting with the area code or zero four.",
+            "That doesn't look like an Australian phone number. Give all the digits, with the area code for a landline.",
         )
     };
     let mut d = read(input).ok_or_else(bad)?;
-    if d.len() == 11 && d.starts_with("61") {
-        d.replace_range(..2, "0");
+    // Overseas forms: +61, 0061, and +61 (0).
+    let local = d.strip_prefix("0061").or_else(|| d.strip_prefix("61"));
+    if let Some(rest) = local.map(|r| r.strip_prefix('0').unwrap_or(r))
+        && rest.len() == 9
+    {
+        d = format!("0{rest}");
+    }
+    if d.len() == 6 && d.starts_with("13") {
+        return Ok(format!("{} {} {}", &d[..2], &d[2..4], &d[4..]));
     }
     if d.len() != 10 {
         return Err(bad());
+    }
+    if d.starts_with("1300") || d.starts_with("1800") {
+        return Ok(format!("{} {} {}", &d[..4], &d[4..7], &d[7..]));
     }
     match &d[..2] {
         "04" => Ok(format!("{} {} {}", &d[..4], &d[4..7], &d[7..])),
@@ -57,13 +74,26 @@ pub fn phone(input: &str) -> Validated {
 }
 
 pub fn postcode(input: &str) -> Validated {
-    read(input)
-        .filter(|d| d.len() == 4)
+    // "Two thousand" and "oh eight hundred" are how people say 2000 and 0800.
+    let round = |word: &str, zeros: &str| {
+        let lead = read(input.to_lowercase().strip_suffix(word)?)?;
+        Some(lead + zeros)
+    };
+    round(" thousand", "000")
+        .or_else(|| round(" hundred", "00"))
+        .or_else(|| read(input))
+        .filter(|d| d.len() == 4 && d.as_str() >= "0200")
         .ok_or_else(|| Invalid::new("A postcode has four digits."))
 }
 
 pub fn medicare(input: &str) -> Validated {
-    let d = read(input)
+    let d = read(input);
+    if d.as_ref().is_some_and(|d| d.len() == 11) {
+        return Err(Invalid::new(
+            "I only need the first ten digits. The last one is your I R N, which is separate.",
+        ));
+    }
+    let d = d
         .filter(|d| d.len() == 10)
         .ok_or_else(|| Invalid::new("A Medicare card number has ten digits."))?;
     let n: Vec<u32> = d.bytes().map(|b| u32::from(b - b'0')).collect();

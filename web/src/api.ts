@@ -36,12 +36,24 @@ export interface Settings {
   max_pages: number;
 }
 
+/** The form has expired or been deleted. */
+export class Gone extends Error {}
+
+async function request(url: string, options?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, options);
+  } catch {
+    throw new Error("I can't reach FormTalk. Check your connection and try again.");
+  }
+}
+
 async function check(response: Response): Promise<Response> {
   if (response.ok) return response;
   const body: unknown = await response.json().catch(() => null);
   const message =
     typeof body === "object" && body !== null && "error" in body ? String(body.error) : null;
-  throw new Error(message ?? "The server didn't answer properly. Try again.");
+  const text = message ?? "The server didn't answer properly. Try again.";
+  throw response.status === 404 ? new Gone(text) : new Error(text);
 }
 
 async function json<T>(response: Response): Promise<T> {
@@ -51,25 +63,34 @@ async function json<T>(response: Response): Promise<T> {
 export const path = (id: string): string => `/api/forms/${id}`;
 
 export async function settings(): Promise<Settings> {
-  return json(await fetch("/api/config"));
+  return json(await request("/api/config"));
 }
 
-export async function upload(file: Blob): Promise<FormView> {
+// Headers can only carry plain letters, and access codes only use them.
+const plain = (code: string): string => code.trim().replace(/[^ -~]/g, "?");
+
+export async function upload(file: Blob, code: string): Promise<FormView> {
   const body = new FormData();
   body.append("file", file, "form.pdf");
-  return json(await fetch("/api/forms", { method: "POST", body }));
+  return json(
+    await request("/api/forms", {
+      method: "POST",
+      headers: { "x-access-code": plain(code) },
+      body,
+    }),
+  );
 }
 
 export async function sample(name: string): Promise<Blob> {
-  return (await check(await fetch(`/samples/${name}`))).blob();
+  return (await check(await request(`/samples/${name}`))).blob();
 }
 
 export async function view(id: string): Promise<FormView> {
-  return json(await fetch(path(id)));
+  return json(await request(path(id)));
 }
 
 export async function save(id: string, field: string, value: string): Promise<Field> {
-  const response = await fetch(`${path(id)}/fields/${encodeURIComponent(field)}`, {
+  const response = await request(`${path(id)}/fields/${encodeURIComponent(field)}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ value }),
@@ -78,11 +99,12 @@ export async function save(id: string, field: string, value: string): Promise<Fi
 }
 
 export async function filled(id: string): Promise<{ pdf: Blob; unsupported: string[] }> {
-  const response = await check(await fetch(`${path(id)}/filled`));
+  const response = await check(await request(`${path(id)}/filled`));
   const ids = response.headers.get("x-unsupported-fields") ?? "";
   return { pdf: await response.blob(), unsupported: ids.split(",").filter(Boolean) };
 }
 
 export async function forget(id: string): Promise<void> {
-  await fetch(path(id), { method: "DELETE", keepalive: true });
+  // If this fails, the server deletes the form by itself after 30 minutes.
+  await fetch(path(id), { method: "DELETE", keepalive: true }).catch(() => undefined);
 }

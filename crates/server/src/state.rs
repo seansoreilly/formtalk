@@ -9,12 +9,15 @@ use docintel::{Analysis, Analyzer};
 use formschema::{Form, TextModel};
 use live::VoiceAgent;
 use rag::{Embedder, Index};
-use tokio::sync::{RwLock, Semaphore};
+use tokio::sync::{Notify, RwLock, Semaphore};
 use uuid::Uuid;
 
 use crate::config::Config;
 
 const GEMINI_HTTP: &str = "https://generativelanguage.googleapis.com";
+
+/// When each address last did something we limit.
+type Recent = HashMap<IpAddr, Vec<Instant>>;
 
 pub struct App {
     pub config: Config,
@@ -26,7 +29,8 @@ pub struct App {
     pub practice: bool,
     pub voice_slots: Arc<Semaphore>,
     sessions: Mutex<HashMap<Uuid, Arc<Session>>>,
-    uploads: Mutex<HashMap<IpAddr, Vec<Instant>>>,
+    uploads: Mutex<Recent>,
+    wrong_codes: Mutex<Recent>,
 }
 
 /// One uploaded form. Held in memory only.
@@ -37,6 +41,8 @@ pub struct Session {
     pub progress: Mutex<Progress>,
     pub guidance: RwLock<Index>,
     pub in_call: AtomicBool,
+    /// Ends a call when the form is deleted.
+    pub deleted: Notify,
 }
 
 pub struct Progress {
@@ -102,6 +108,7 @@ impl App {
             voice_slots: Arc::new(Semaphore::new(config.max_voice_sessions)),
             sessions: Mutex::default(),
             uploads: Mutex::default(),
+            wrong_codes: Mutex::default(),
             config,
         }))
     }
@@ -118,28 +125,64 @@ impl App {
     }
 
     pub fn remove(&self, id: Uuid) {
-        lock(&self.sessions).remove(&id);
+        if let Some(session) = lock(&self.sessions).remove(&id) {
+            session.deleted.notify_one();
+        }
     }
 
     /// Forgets expired sessions and old upload counts.
     pub fn sweep(&self) {
-        lock(&self.sessions).retain(|_, s| s.created.elapsed() < self.config.session_ttl);
-        lock(&self.uploads).retain(|_, times| times.iter().any(|t| t.elapsed() < UPLOAD_WINDOW));
+        lock(&self.sessions).retain(|_, s| {
+            let keep = s.created.elapsed() < self.config.session_ttl;
+            if !keep {
+                s.deleted.notify_one();
+            }
+            keep
+        });
+        for recent in [&self.uploads, &self.wrong_codes] {
+            lock(recent).retain(|_, times| times.iter().any(|t| t.elapsed() < WINDOW));
+        }
     }
 
     pub fn allow_upload(&self, from: IpAddr) -> bool {
         let mut uploads = lock(&self.uploads);
-        let times = uploads.entry(from).or_default();
-        times.retain(|t| t.elapsed() < UPLOAD_WINDOW);
-        let allowed = times.len() < self.config.uploads_per_ten_minutes;
+        let allowed = count(&mut uploads, from) < self.config.uploads_per_ten_minutes;
         if allowed {
-            times.push(Instant::now());
+            uploads.entry(from).or_default().push(Instant::now());
         }
         allowed
     }
+
+    /// Checks the access code, and stops listening to an address that keeps guessing.
+    pub fn check_code(&self, from: IpAddr, code: &str) -> Result<(), &'static str> {
+        let Some(wanted) = &self.config.access_code else {
+            return Ok(());
+        };
+        let mut wrong = lock(&self.wrong_codes);
+        if count(&mut wrong, from) >= MAX_WRONG_CODES {
+            return Err("Too many wrong access codes. Please try again in ten minutes.");
+        }
+        if same(wanted, code.trim()) {
+            return Ok(());
+        }
+        wrong.entry(from).or_default().push(Instant::now());
+        Err("That access code isn't right.")
+    }
 }
 
-const UPLOAD_WINDOW: Duration = Duration::from_secs(600);
+const WINDOW: Duration = Duration::from_secs(600);
+const MAX_WRONG_CODES: usize = 10;
+
+fn count(recent: &mut Recent, from: IpAddr) -> usize {
+    recent.get_mut(&from).map_or(0, |times| {
+        times.retain(|t| t.elapsed() < WINDOW);
+        times.len()
+    })
+}
+
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
+}
 
 /// In practice mode, knows the layout of the bundled claim form and nothing else.
 struct SampleLayout;

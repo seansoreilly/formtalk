@@ -190,7 +190,11 @@ fn words() {
     table(
         T::Text,
         &short,
-        &[("  a   b ", "a b"), ("José", "José")],
+        &[
+            ("  a   b ", "a b"),
+            ("José", "José"),
+            ("a\u{0}\u{202e}b", "a b"),
+        ],
         &["", "   ", "abcdef"],
     );
 }
@@ -223,5 +227,213 @@ fn choices() {
         &states,
         &[("New South Wales", "NSW"), ("vic", "VIC")],
         &["Queensland"],
+    );
+}
+
+#[test]
+fn spoken_dates() {
+    let dob = Rules {
+        not_future: true,
+        ..Rules::default()
+    };
+    table(
+        T::Date,
+        &dob,
+        &[
+            ("the 3rd of the 3rd 85", "03/03/1985"),
+            ("third of the third eighty five", "03/03/1985"),
+            ("the twenty first of the twelfth 1999", "21/12/1999"),
+            ("oh three oh three nineteen eighty five", "03/03/1985"),
+            ("Tuesday 3 March 1985", "03/03/1985"),
+            ("I was born on the 3rd of March 1985", "03/03/1985"),
+            ("3 March oh five", "03/03/2005"),
+            ("3.3.85", "03/03/1985"),
+            ("May the fourth nineteen seventy seven", "04/05/1977"),
+        ],
+        &[
+            // No day was given.
+            "March nineteen eighty five",
+            "March twenty twelve",
+            "3/3/0085",
+            "1/1/1",
+            "3 March ninety nine thousand",
+        ],
+    );
+    // On an expiry date, "27" could mean 2027, so it needs all four digits.
+    table(
+        T::Date,
+        &Rules::default(),
+        &[("1/1/85", "01/01/1985")],
+        &["1/1/27", "1/1/35"],
+    );
+}
+
+#[test]
+fn spoken_emails() {
+    table(
+        T::Email,
+        &Rules::default(),
+        &[
+            ("my email is jane at gmail dot com", "jane@gmail.com"),
+            ("the email is jane@gmail.com", "jane@gmail.com"),
+            ("jane at gmail dot com all lowercase", "jane@gmail.com"),
+            (
+                "jane full stop citizen at gmail dot com",
+                "jane.citizen@gmail.com",
+            ),
+            ("jane at sign gmail dot com", "jane@gmail.com"),
+            ("Jane at gmail dot com.", "jane@gmail.com"),
+            ("jane@gmail.com, thanks", "jane@gmail.com"),
+            ("j a n e at gmail dot com", "jane@gmail.com"),
+            ("jane 85 at gmail dot com", "jane85@gmail.com"),
+            ("o\u{2019}brien@example.com", "o'brien@example.com"),
+        ],
+        &[
+            "jane at gmail dot com slash",
+            "it is probably jane at gmail dot com",
+        ],
+    );
+}
+
+#[test]
+fn spoken_yes_and_no() {
+    table(
+        T::YesNo,
+        &Rules::default(),
+        &[
+            ("sure", "Yes"),
+            ("I do", "Yes"),
+            ("that's right", "Yes"),
+            ("yes, no problem", "Yes"),
+            ("I don't", "No"),
+            ("I haven\u{2019}t", "No"),
+            ("I don't think so", "No"),
+            ("not really", "No"),
+            ("definitely not", "No"),
+            ("no, I don't", "No"),
+            ("never", "No"),
+        ],
+        &[
+            "not sure",
+            "I do not know",
+            "I don't know",
+            "no idea",
+            "no worries",
+            "yeah nah",
+            "I don't have the card here right now",
+        ],
+    );
+}
+
+#[test]
+fn choices_are_not_guessed() {
+    let list = |options: &[&str]| Rules {
+        options: options.iter().map(|o| (*o).to_owned()).collect(),
+        ..Rules::default()
+    };
+    table(
+        T::Choice,
+        &list(&["Car", "Bus", "Train", "Walk"]),
+        &[
+            ("I take the train", "Train"),
+            ("by bus please", "Bus"),
+            ("I walk", "Walk"),
+        ],
+        &[
+            "I haven't got a car",
+            "I won't walk",
+            "I don't take the bus",
+            "I sold my car",
+        ],
+    );
+    table(
+        T::Choice,
+        &list(&["Employed", "Unemployed", "Student", "Part-time student"]),
+        &[
+            ("I'm unemployed", "Unemployed"),
+            ("un employed", "Unemployed"),
+            ("a part time student", "Part-time student"),
+        ],
+        &["self employed"],
+    );
+    table(
+        T::Choice,
+        &list(&["Smoker", "Never smoked"]),
+        &[],
+        &["non-smoker"],
+    );
+    table(
+        T::Choice,
+        &list(&["Yes", "No"]),
+        &[("yeah", "Yes"), ("nah", "No"), ("no thanks", "No")],
+        &["not sure"],
+    );
+    table(
+        T::Choice,
+        &list(&["Male", "Female", "Prefer not to say"]),
+        &[("I prefer not to say", "Prefer not to say")],
+        &["I'd rather not"],
+    );
+    table(
+        T::Choice,
+        &list(&["NSW", "SA", "WA"]),
+        &[("I'm in South Australia", "SA"), ("I live in WA", "WA")],
+        &["Australia"],
+    );
+}
+
+#[test]
+fn spoken_numbers() {
+    let r = Rules::default();
+    table(
+        T::Phone,
+        &r,
+        &[
+            ("1300 123 456", "1300 123 456"),
+            ("13 13 13", "13 13 13"),
+            ("+61 (0)412 345 678", "0412 345 678"),
+            ("0061 412 345 678", "0412 345 678"),
+            ("my number is 0412 345 678", "0412 345 678"),
+            (
+                "plus six one four one two three four five six seven eight",
+                "0412 345 678",
+            ),
+        ],
+        &["0412 345 678 ext 4", "1900 123 456"],
+    );
+    table(
+        T::Postcode,
+        &r,
+        &[
+            ("two thousand", "2000"),
+            ("oh eight hundred", "0800"),
+            ("postcode 3000", "3000"),
+        ],
+        &["0000", "eight hundred", "two thousand and ten"],
+    );
+    table(
+        T::MedicareIrn,
+        &r,
+        &[("number one", "1"), ("IRN 2", "2")],
+        &[],
+    );
+    assert_eq!(
+        check(T::Medicare, &r, "2123 45670 1 1"),
+        Err(
+            "I only need the first ten digits. The last one is your I R N, which is separate."
+                .into()
+        )
+    );
+    table(
+        T::State,
+        &r,
+        &[
+            ("in Victoria", "VIC"),
+            ("the ACT", "ACT"),
+            ("Tassie", "TAS"),
+            ("New South Wales, Australia", "NSW"),
+            ("I live in Western Australia", "WA"),
+        ],
+        &["Australia", "not Victoria"],
     );
 }

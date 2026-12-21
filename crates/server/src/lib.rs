@@ -11,7 +11,10 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, DefaultBodyLimit, Multipart, Path, State, WebSocketUpgrade},
+    extract::{
+        ConnectInfo, DefaultBodyLimit, Multipart, Path, State, WebSocketUpgrade,
+        multipart::MultipartError,
+    },
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, patch, post},
@@ -52,7 +55,8 @@ pub fn app(state: Arc<App>) -> Router {
         |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     // Room for the multipart wrapper around the largest allowed file.
     let upload_limit = DefaultBodyLimit::max(state.config.max_bytes + 64 * 1024);
-    Router::new()
+    let missing = || async { Failure(StatusCode::NOT_FOUND, "Not found.".into()) };
+    let api = Router::new()
         .route("/api/health", get(|| async { "ok" }))
         .route("/api/config", get(settings))
         .route("/api/forms", post(upload).layer(upload_limit))
@@ -61,11 +65,13 @@ pub fn app(state: Arc<App>) -> Router {
         .route("/api/forms/{id}/original", get(original))
         .route("/api/forms/{id}/filled", get(filled))
         .route("/api/forms/{id}/voice", get(call))
-        .route(
-            "/api/{*rest}",
-            get(|| async { Failure(StatusCode::NOT_FOUND, "Not found.".into()) }),
-        )
-        .nest_service("/samples", samples)
+        .route("/api", get(missing))
+        .route("/api/{*rest}", get(missing))
+        .layer(fixed(header::CACHE_CONTROL, "no-store"));
+    // A missing script must not come back as the home page.
+    let assets = ServeDir::new(state.config.web_dir.join("assets"));
+    api.nest_service("/samples", samples)
+        .nest_service("/assets", assets)
         .fallback_service(web)
         .layer(fixed(header::CONTENT_SECURITY_POLICY, CONTENT_POLICY))
         .layer(fixed(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
@@ -97,11 +103,17 @@ fn find(app: &App, id: Uuid) -> Result<Arc<Session>, Failure> {
 }
 
 fn caller(app: &App, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
-    let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
-    // The last entry is the one our own proxy added.
-    let last = forwarded
+    // The last entry is the one our own proxy added, even if the caller sent the header too.
+    let last = headers.get_all("x-forwarded-for").iter().next_back();
+    let last = last
+        .and_then(|v| v.to_str().ok())
         .and_then(|v| v.rsplit(',').next())
-        .and_then(|v| v.trim().parse().ok());
+        .and_then(|v| {
+            let v = v.trim();
+            v.parse()
+                .ok()
+                .or_else(|| v.parse::<SocketAddr>().ok().map(|a| a.ip()))
+        });
     last.filter(|_| app.config.trust_proxy).unwrap_or(peer.ip())
 }
 
@@ -111,7 +123,12 @@ async fn upload(
     headers: HeaderMap,
     mut body: Multipart,
 ) -> Result<(StatusCode, Json<Value>), Failure> {
-    if !app.allow_upload(caller(&app, &headers, peer)) {
+    let from = caller(&app, &headers, peer);
+    let code = headers.get("x-access-code").and_then(|v| v.to_str().ok());
+    if let Err(reason) = app.check_code(from, code.unwrap_or_default()) {
+        return fail(StatusCode::FORBIDDEN, reason);
+    }
+    if !app.allow_upload(from) {
         return fail(
             StatusCode::TOO_MANY_REQUESTS,
             "You've uploaded a lot of forms. Please try again in ten minutes.",
@@ -126,10 +143,17 @@ async fn upload(
             ),
         )
     };
+    let unreadable = |e: MultipartError| {
+        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            return too_big();
+        }
+        let message = "That upload didn't arrive properly. Please try again.";
+        Failure(StatusCode::BAD_REQUEST, message.into())
+    };
     let mut pdf = None;
-    while let Some(part) = body.next_field().await.map_err(|_| too_big())? {
+    while let Some(part) = body.next_field().await.map_err(unreadable)? {
         if part.name() == Some("file") {
-            pdf = Some(part.bytes().await.map_err(|_| too_big())?.to_vec());
+            pdf = Some(part.bytes().await.map_err(unreadable)?.to_vec());
         }
     }
     let Some(pdf) = pdf else {
@@ -249,11 +273,14 @@ async fn filled(State(app): Shared, Path(id): Path<Uuid>) -> Result<Response, Fa
 
 async fn call(
     State(app): Shared,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path(id): Path<Uuid>,
+    headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Result<Response, Failure> {
     let session = find(&app, id)?;
+    let from = caller(&app, &headers, peer);
     Ok(ws
         .max_message_size(256 * 1024)
-        .on_upgrade(move |socket| voice::handle(socket, app, session)))
+        .on_upgrade(move |socket| voice::handle(socket, app, session, from)))
 }

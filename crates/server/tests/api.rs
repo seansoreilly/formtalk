@@ -35,6 +35,7 @@ async fn post(host: &str, pdf: Vec<u8>) -> reqwest::Response {
         multipart::Form::new().part("file", multipart::Part::bytes(pdf).file_name("form.pdf"));
     Client::new()
         .post(format!("http://{host}/api/forms"))
+        .header("x-access-code", "wombat")
         .multipart(form)
         .send()
         .await
@@ -328,4 +329,96 @@ async fn limits() {
         post(&host, REGISTRATION.to_vec()).await.status(),
         StatusCode::TOO_MANY_REQUESTS
     );
+}
+
+#[tokio::test]
+async fn the_access_code_guards_uploads_and_guessing_is_limited() {
+    let host = start(|c| {
+        c.access_code = Some("wombat".into());
+        c.trust_proxy = true;
+        c.uploads_per_ten_minutes = 1;
+    })
+    .await;
+    let send = |code: &'static str, from: [&'static str; 2]| {
+        let part = multipart::Part::bytes(REGISTRATION.to_vec()).file_name("form.pdf");
+        let request = Client::new()
+            .post(format!("http://{host}/api/forms"))
+            .header("x-access-code", code)
+            .header("x-forwarded-for", from[0])
+            .header("x-forwarded-for", from[1]);
+        async move {
+            let form = multipart::Form::new().part("file", part);
+            request.multipart(form).send().await.unwrap()
+        }
+    };
+    for _ in 0..10 {
+        let refused = send("koala", ["1.1.1.1", "2.2.2.2"]).await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    }
+    let blocked: Value = send("wombat", ["1.1.1.1", "2.2.2.2"])
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert!(blocked["error"].as_str().unwrap().starts_with("Too many"));
+    // The first header came from the caller, so changing it must not reset the limit.
+    let sent = |first| send("wombat", [first, "3.3.3.3:5000"]);
+    assert_eq!(sent("4.4.4.4").await.status(), StatusCode::CREATED);
+    assert_eq!(
+        sent("5.5.5.5").await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[tokio::test]
+async fn deleting_a_form_ends_its_call() {
+    let host = start(|_| {}).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url, "").await;
+    talk.until("turn_complete").await;
+    Client::new()
+        .delete(format!("http://{url}"))
+        .send()
+        .await
+        .unwrap();
+    let last = talk.until("ended").await;
+    assert!(last[0]["message"].as_str().unwrap().contains("deleted"));
+}
+
+#[tokio::test]
+async fn the_page_is_told_which_question_is_being_asked() {
+    let host = start(|_| {}).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url, "").await;
+    talk.until("turn_complete").await;
+    talk.say("Jane Citizen").await;
+    let mut last = Vec::new();
+    for _ in 0..3 {
+        last = talk.say("banana").await;
+    }
+    let asking = last.iter().rfind(|m| m["type"] == "asking").unwrap();
+    assert_eq!(asking["field"], "sex");
+    assert!(reply(&last).starts_with("Let's leave that one."));
+}
+
+#[tokio::test]
+async fn careless_and_hostile_requests() {
+    let host = start(|_| {}).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let answers = reqwest::get(format!("http://{url}")).await.unwrap();
+    assert_eq!(answers.headers()["cache-control"], "no-store");
+    for missing in ["assets/old.js", "api", "api/nope"] {
+        let response = reqwest::get(format!("http://{host}/{missing}"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{missing}");
+    }
+    let garbled = Client::new()
+        .post(format!("http://{host}/api/forms"))
+        .header("content-type", "multipart/form-data; boundary=zz")
+        .body("garbage")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(garbled.status(), StatusCode::BAD_REQUEST);
 }

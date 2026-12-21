@@ -5,17 +5,34 @@ import { addCaption, endTurn, type Line } from "./captions";
 import { Fields } from "./Fields";
 import { PageView } from "./PageView";
 
+/** Lets a reload pick up the same form. Only the form's id is kept, and only in this tab. */
+const SAVED = "formtalk-form";
+
+const CODE = "formtalk-code";
+
 const messageOf = (e: unknown): string =>
   e instanceof Error ? e.message : "Something went wrong. Try again.";
 
 export function App(): ReactElement {
   const [settings, setSettings] = useState<api.Settings | null>(null);
   const [view, setView] = useState<api.FormView | null>(null);
+  const [code, setCode] = useState(() => sessionStorage.getItem(CODE) ?? "");
   const [contrast, setContrast] = useState(() => matchMedia("(prefers-contrast: more)").matches);
 
   useEffect(() => {
     api.settings().then(setSettings, () => undefined);
+    const saved = sessionStorage.getItem(SAVED);
+    if (!saved) return;
+    api.view(saved).then(setView, (e: unknown) => {
+      if (e instanceof api.Gone) sessionStorage.removeItem(SAVED);
+    });
   }, []);
+
+  const open = (next: api.FormView): void => {
+    sessionStorage.setItem(CODE, code);
+    sessionStorage.setItem(SAVED, next.form.form_id);
+    setView(next);
+  };
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? "high" : "normal";
   }, [contrast]);
@@ -39,13 +56,15 @@ export function App(): ReactElement {
           key={view.form.form_id}
           initial={view}
           settings={settings}
+          code={code}
           onLeave={() => {
+            sessionStorage.removeItem(SAVED);
             void api.forget(view.form.form_id);
             setView(null);
           }}
         />
       ) : (
-        <Start settings={settings} onReady={setView} />
+        <Start settings={settings} code={code} onCode={setCode} onReady={open} />
       )}
     </>
   );
@@ -53,10 +72,12 @@ export function App(): ReactElement {
 
 interface StartProps {
   settings: api.Settings | null;
+  code: string;
+  onCode: (code: string) => void;
   onReady: (view: api.FormView) => void;
 }
 
-function Start({ settings, onReady }: StartProps): ReactElement {
+function Start({ settings, code, onCode, onReady }: StartProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [over, setOver] = useState(false);
@@ -65,7 +86,10 @@ function Start({ settings, onReady }: StartProps): ReactElement {
     setBusy(true);
     setError("");
     try {
-      onReady(await api.upload(await file));
+      const pdf = await file;
+      const limit = settings?.max_mb ?? 10;
+      if (pdf.size > limit * 1024 * 1024) throw new Error(`That file is over ${limit} MB.`);
+      onReady(await api.upload(pdf, code));
     } catch (e) {
       setError(messageOf(e));
       setBusy(false);
@@ -81,6 +105,17 @@ function Start({ settings, onReady }: StartProps): ReactElement {
           hands back the same form, filled in.
         </p>
         <p>Not sure what a question means? Just ask. The answer comes from the form's own notes.</p>
+        {settings?.access_code && (
+          <div className="type">
+            <label htmlFor="code">Access code</label>
+            <input
+              id="code"
+              value={code}
+              autoComplete="off"
+              onChange={(e) => onCode(e.target.value)}
+            />
+          </div>
+        )}
         <div className="samples">
           <p>No form handy?</p>
           <button
@@ -135,6 +170,8 @@ function Start({ settings, onReady }: StartProps): ReactElement {
           disabled={busy}
           onChange={(e) => {
             const file = e.target.files?.[0];
+            // Lets the same file be chosen again after an error.
+            e.target.value = "";
             if (file) void open(file);
           }}
         />
@@ -151,12 +188,13 @@ function Start({ settings, onReady }: StartProps): ReactElement {
 interface WorkspaceProps {
   initial: api.FormView;
   settings: api.Settings | null;
+  code: string;
   onLeave: () => void;
 }
 
 type Stage = "talk" | "review" | "done";
 
-function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement {
+function Workspace({ initial, settings, code, onLeave }: WorkspaceProps): ReactElement {
   const [view, setView] = useState(initial);
   const [stage, setStage] = useState<Stage>("talk");
   const [lines, setLines] = useState<Line[]>([]);
@@ -164,20 +202,41 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
   const [live, setLive] = useState(false);
   const [muted, setMuted] = useState(false);
   const [problem, setProblem] = useState("");
-  const [code, setCode] = useState("");
   const [typed, setTyped] = useState("");
   const [finished, setFinished] = useState<string | null>(null);
+  const saving = useRef(false);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   const active = useRef<Call | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const answers = useRef<HTMLHeadingElement>(null);
+  const captions = useRef<HTMLDivElement>(null);
+  const typing = useRef<HTMLInputElement>(null);
   const { form, reading, notices } = view;
   const id = form.form_id;
+
+  const failed = useCallback((e: unknown): void => {
+    if (e instanceof api.Gone) setGone(true);
+    else setProblem(messageOf(e));
+  }, []);
 
   useEffect(() => {
     if (!reading) return;
     const timer = setInterval(() => {
-      api.view(id).then(setView, (e: unknown) => setProblem(messageOf(e)));
+      api.view(id).then(setView, failed);
     }, 700);
     return () => clearInterval(timer);
-  }, [reading, id]);
+  }, [reading, id, failed]);
+
+  // Buttons disappear as the screen changes, so put the keyboard somewhere useful.
+  useEffect(() => title.current?.focus(), []);
+  useEffect(() => {
+    if (live) (settings?.practice ? typing : captions).current?.focus();
+  }, [live, settings]);
+  const show = (next: Stage): void => {
+    setStage(next);
+    requestAnimationFrame(() => answers.current?.focus());
+  };
 
   useEffect(() => () => active.current?.end(), []);
   useEffect(() => () => void (finished && URL.revokeObjectURL(finished)), [finished]);
@@ -204,9 +263,17 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
       caption: (who, text) => setLines((l) => addCaption(l, who, text)),
       turnComplete: () => setLines(endTurn),
       field: update,
-      review: () => setStage("review"),
+      review: () => show("review"),
+      asking: setAsking,
       error: setProblem,
-      ended: () => {
+      ended: (lost) => {
+        if (lost)
+          api
+            .view(id)
+            .then(
+              () => setProblem("The connection dropped. Your answers are saved, so keep talking."),
+              failed,
+            );
         active.current = null;
         setCall(null);
         setLive(false);
@@ -223,15 +290,25 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
     call?.say(typed);
     setLines((l) => endTurn(addCaption(endTurn(l), "user", typed)));
     setTyped("");
+    typing.current?.focus();
   };
 
-  const save = async (field: string, value: string): Promise<void> => {
-    update(await api.save(id, field, value));
-    setFinished(null);
-    setStage("review");
+  const save = async (field: string, value: string): Promise<api.Field> => {
+    try {
+      const saved = await api.save(id, field, value);
+      update(saved);
+      setFinished(null);
+      setStage("review");
+      return saved;
+    } catch (e) {
+      if (e instanceof api.Gone) setGone(true);
+      throw e;
+    }
   };
 
   const download = async (): Promise<void> => {
+    if (saving.current) return;
+    saving.current = true;
     setProblem("");
     try {
       const { pdf, unsupported } = await api.filled(id);
@@ -247,13 +324,18 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
         setProblem(`Some letters may show as "?" on the form. Check: ${names.join(", ")}.`);
       }
     } catch (e) {
-      setProblem(messageOf(e));
+      failed(e);
+    } finally {
+      // Long enough to swallow a double click.
+      setTimeout(() => {
+        saving.current = false;
+      }, 800);
     }
   };
 
   const open = form.fields.filter((f) => !f.value && f.status !== "skipped");
   const missing = form.fields.filter((f) => f.required && !f.value).length;
-  const current = live ? (open[0]?.id ?? null) : null;
+  const current = live ? (asking ?? open[0]?.id ?? null) : null;
   const answered = form.fields.filter((f) => f.value).length;
   const agent = lines.findLast((l) => l.who === "agent");
   const user = lines.findLast((l) => l.who === "user");
@@ -270,7 +352,9 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
       </div>
       <div className="desk">
         <div className="desk-head">
-          <h1>{form.title}</h1>
+          <h1 ref={title} tabIndex={-1}>
+            {form.title}
+          </h1>
           <button type="button" className="quiet" onClick={onLeave}>
             Close and delete this form
           </button>
@@ -280,7 +364,15 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
             {notice}
           </p>
         ))}
-        {problem && (
+        {gone && (
+          <div className="notice notice-bad" role="alert">
+            <p>This form has been deleted from the server. Forms are kept for 30 minutes.</p>
+            <button type="button" onClick={onLeave}>
+              Choose a form again
+            </button>
+          </div>
+        )}
+        {problem && !gone && (
           <p className="notice notice-bad" role="alert">
             {problem}
           </p>
@@ -290,7 +382,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
           <section className="talk" aria-label="Conversation">
             {call ? (
               <>
-                <div className="captions">
+                <div className="captions" ref={captions} tabIndex={-1}>
                   <p className="caption-user">{user ? `You: ${user.text}` : ""}</p>
                   <p className="caption-agent">{agent?.text ?? "Connecting…"}</p>
                   {/* Screen readers hear whole sentences rather than fragments. */}
@@ -302,6 +394,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
                   <label htmlFor="typed">Type instead</label>
                   <input
                     id="typed"
+                    ref={typing}
                     value={typed}
                     autoComplete="off"
                     onChange={(e) => setTyped(e.target.value)}
@@ -336,17 +429,6 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
                     your answers.
                   </p>
                 )}
-                {settings?.access_code && (
-                  <div className="type">
-                    <label htmlFor="code">Access code</label>
-                    <input
-                      id="code"
-                      value={code}
-                      autoComplete="off"
-                      onChange={(e) => setCode(e.target.value)}
-                    />
-                  </div>
-                )}
                 <button
                   type="button"
                   className="primary"
@@ -361,7 +443,9 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
         )}
 
         <div className="progress">
-          <h2>{stage === "talk" ? "Your answers" : "Check your answers"}</h2>
+          <h2 ref={answers} tabIndex={-1}>
+            {stage === "talk" ? "Your answers" : "Check your answers"}
+          </h2>
           <p>
             {answered} of {form.fields.length} answered
           </p>
@@ -373,9 +457,11 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
             <button
               type="button"
               disabled={reading || form.fields.length === 0}
-              onClick={() => {
+              onClick={(e) => {
+                // The second click of a double click on "Go back to talking" lands here.
+                if (e.detail > 1) return;
                 call?.end();
-                setStage("review");
+                show("review");
               }}
             >
               Check answers
@@ -385,7 +471,7 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
               <button
                 type="button"
                 className="primary"
-                disabled={missing > 0}
+                disabled={missing > 0 || gone}
                 onClick={() => void download()}
               >
                 Download filled form
@@ -399,11 +485,19 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
                 type="button"
                 onClick={() => {
                   setFinished(null);
-                  setStage("talk");
+                  show("talk");
                 }}
               >
                 Go back to talking
               </button>
+              {stage === "done" && (
+                <button type="button" onClick={onLeave}>
+                  Start another form
+                </button>
+              )}
+              <p role="status">
+                {stage === "done" ? "Your filled form is in your downloads." : ""}
+              </p>
             </>
           )}
         </div>

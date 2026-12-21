@@ -106,6 +106,11 @@ pub fn open(pdf: &[u8], max_pages: usize) -> Result<Document, Error> {
     }
 }
 
+/// Whether the end of the file is missing. The reader repairs what it can and drops the rest.
+pub fn cut_off(pdf: &[u8]) -> bool {
+    !pdf.windows(5).any(|w| w == b"%%EOF")
+}
+
 /// The form as the PDF itself describes it. Flat and scanned PDFs have no fields yet.
 pub fn read(doc: &Document) -> Form {
     acroform::form(doc)

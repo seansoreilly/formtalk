@@ -185,6 +185,15 @@ fn gave_up(progress: &Progress, field: &Field) -> bool {
             .is_some_and(|n| *n >= MAX_ATTEMPTS)
 }
 
+/// The question the agent should ask next.
+pub fn next(progress: &Progress) -> Option<&Field> {
+    progress
+        .form
+        .fields
+        .iter()
+        .find(|f| f.value.is_none() && f.status != Status::Skipped && !gave_up(progress, f))
+}
+
 fn status(progress: &Progress) -> Value {
     let fields = &progress.form.fields;
     let open = |f: &&Field| f.value.is_none() && f.status != Status::Skipped;
@@ -195,7 +204,6 @@ fn status(progress: &Progress) -> Value {
             .map(|f| f.id.clone())
             .collect::<Vec<_>>()
     };
-    let next = fields.iter().find(|f| open(f) && !gave_up(progress, f));
     json!({
         "ok": true,
         "total": fields.len(),
@@ -203,7 +211,7 @@ fn status(progress: &Progress) -> Value {
         "required_left": fields.iter().filter(|f| f.required && f.value.is_none()).count(),
         "invalid": ids(&|f| f.status == Status::Invalid),
         "fix_on_review_screen": ids(&|f| open(f) && gave_up(progress, f)),
-        "next": next.map(|f| json!({ "id": f.id, "question": f.question, "type": f.kind, "required": f.required, "options": f.options })),
+        "next": next(progress).map(|f| json!({ "id": f.id, "question": f.question, "type": f.kind, "required": f.required, "options": f.options })),
     })
 }
 

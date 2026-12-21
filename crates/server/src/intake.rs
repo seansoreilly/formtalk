@@ -31,9 +31,18 @@ pub fn begin(app: &Arc<App>, pdf: Vec<u8>) -> Result<Arc<Session>, formschema::E
         }),
         guidance: RwLock::default(),
         in_call: false.into(),
+        deleted: Default::default(),
     });
     app.insert(session.clone());
-    tokio::spawn(improve(app.clone(), session.clone(), doc, pages));
+    let work = tokio::spawn(improve(app.clone(), session.clone(), doc, pages));
+    let watched = session.clone();
+    tokio::spawn(async move {
+        if work.await.is_err() {
+            // The form's own questions still work, so don't leave the page waiting.
+            tracing::error!(session = %watched.id, "improving the form failed");
+            lock(&watched.progress).reading = false;
+        }
+    });
     Ok(session)
 }
 
@@ -46,6 +55,9 @@ async fn improve(
     let mut form = lock(&session.progress).form.clone();
     let fillable = !form.fields.is_empty();
     let mut notices = Vec::new();
+    if formschema::cut_off(&session.original) {
+        notices.push("This file looks incomplete, so some questions may be missing.".into());
+    }
 
     let seen = analyze(&app, &session, &mut notices, pages.len(), fillable).await;
     if let Some(seen) = &seen {

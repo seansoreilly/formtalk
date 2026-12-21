@@ -12,7 +12,7 @@ const STATUS: Record<Field["status"], string> = {
 interface Props {
   form: Form;
   current: string | null;
-  onSave: ((field: string, value: string) => Promise<void>) | null;
+  onSave: ((field: string, value: string) => Promise<Field>) | null;
 }
 
 /** Every question, grouped as on the form. Answers can be edited when `onSave` is given. */
@@ -31,11 +31,7 @@ export function Fields({ form, current, onSave }: Props): ReactElement {
                   className={`field field-${field.status}`}
                   aria-current={field.id === current ? "step" : undefined}
                 >
-                  {onSave ? (
-                    <Editor key={`${field.id}-${field.value}`} field={field} onSave={onSave} />
-                  ) : (
-                    <Answer field={field} />
-                  )}
+                  {onSave ? <Editor field={field} onSave={onSave} /> : <Answer field={field} />}
                 </li>
               ))}
             </ul>
@@ -63,7 +59,7 @@ function Answer({ field }: { field: Field }): ReactElement {
 
 interface EditorProps {
   field: Field;
-  onSave: (field: string, value: string) => Promise<void>;
+  onSave: (field: string, value: string) => Promise<Field>;
 }
 
 function Editor({ field, onSave }: EditorProps): ReactElement {
@@ -76,7 +72,8 @@ function Editor({ field, onSave }: EditorProps): ReactElement {
   const save = async (next: string): Promise<void> => {
     if (next === (field.value ?? "")) return setError("");
     try {
-      await onSave(field.id, next);
+      const saved = await onSave(field.id, next);
+      setValue(saved.value ?? "");
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't save. Try again.");

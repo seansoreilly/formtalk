@@ -87,9 +87,10 @@ fn set_field(
 ) -> Result<(), Error> {
     if target.kind == Kind::Button {
         let wanted = if target.options.len() < 2 {
-            (value == "Yes")
-                .then(|| target.widgets.iter().find_map(|w| w.on_state.clone()))
-                .flatten()
+            (value == "Yes").then(|| {
+                let state = target.widgets.iter().find_map(|w| w.on_state.clone());
+                state.unwrap_or_else(|| "Yes".into())
+            })
         } else {
             target
                 .options
@@ -98,10 +99,21 @@ fn set_field(
                 .map(|(state, _)| state.clone())
         };
         let state = wanted.unwrap_or_else(|| "Off".into());
-        doc.get_dictionary_mut(target.id)?
-            .set("V", Object::Name(state.clone().into_bytes()));
+        for id in target.twins.iter().chain([&target.id]) {
+            doc.get_dictionary_mut(*id)?
+                .set("V", Object::Name(state.clone().into_bytes()));
+        }
         for widget in &target.widgets {
-            let on = widget.on_state.as_ref() == Some(&state);
+            // Some boxes come without a drawing of their tick, so add one.
+            let bare = widget.on_state.is_none() && target.options.len() < 2 && state != "Off";
+            if bare {
+                let (w, h) = size(&widget.rect);
+                let look = doc.add_object(appearance(w, h, text::tick(w, h), None));
+                let looks = dictionary! { state.as_str() => look };
+                doc.get_dictionary_mut(widget.id)?
+                    .set("AP", dictionary! { "N" => looks });
+            }
+            let on = bare || widget.on_state.as_ref() == Some(&state);
             let name = if on { state.as_bytes() } else { b"Off" };
             doc.get_dictionary_mut(widget.id)?
                 .set("AS", Object::Name(name.to_vec()));
@@ -122,25 +134,34 @@ fn set_field(
         .iter()
         .find(|(_, label)| *label == shown)
         .map_or(&shown, |(stored, _)| stored);
-    doc.get_dictionary_mut(target.id)?
-        .set("V", text_string(stored));
+    for id in target.twins.iter().chain([&target.id]) {
+        doc.get_dictionary_mut(*id)?.set("V", text_string(stored));
+    }
     let comb = target.max_len.filter(|_| target.flags & COMB != 0);
     for widget in &target.widgets {
         let (w, h) = size(&widget.rect);
         let drawing = text::draw(&shown, w, h, target.flags & MULTILINE != 0, comb);
         let content = format!("/Tx BMC\nq\n0 0 {w:.2} {h:.2} re W n\n{drawing}Q\nEMC\n");
-        let look = doc.add_object(Stream::new(
-            dictionary! {
-                "Type" => "XObject", "Subtype" => "Form",
-                "BBox" => vec![0.into(), 0.into(), w.into(), h.into()],
-                "Resources" => dictionary! { "Font" => dictionary! { "FTHelv" => font } },
-            },
-            content.into_bytes(),
-        ));
+        let look = doc.add_object(appearance(w, h, content, Some(font)));
         doc.get_dictionary_mut(widget.id)?
             .set("AP", dictionary! { "N" => look });
     }
     Ok(())
+}
+
+fn appearance(w: f32, h: f32, content: String, font: Option<ObjectId>) -> Stream {
+    let resources = font.map_or_else(
+        Dictionary::new,
+        |font| dictionary! { "Font" => dictionary! { "FTHelv" => font } },
+    );
+    Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), w.into(), h.into()],
+            "Resources" => resources,
+        },
+        content.into_bytes(),
+    )
 }
 
 fn finish_acroform(doc: &mut Document) -> Result<(), Error> {

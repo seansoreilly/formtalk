@@ -3,8 +3,9 @@ use jiff::civil::Date;
 use crate::{Invalid, Rules, Validated, tokens};
 
 pub fn validate(rules: &Rules, input: &str, today: Date) -> Validated {
-    let (d, m, y) = parse(input, today)
-        .ok_or_else(|| Invalid::new("I need a full date, with the day, month and year."))?;
+    let (d, m, y) = parse(input, rules, today).ok_or_else(|| {
+        Invalid::new("I need a full date, with the day, the month and all four digits of the year.")
+    })?;
     let date =
         Date::new(y, m, d).map_err(|_| Invalid::new("That date doesn't exist on the calendar."))?;
     if rules.not_future && date > today {
@@ -21,30 +22,62 @@ pub fn validate(rules: &Rules, input: &str, today: Date) -> Validated {
     Ok(format!("{d:02}/{m:02}/{y:04}"))
 }
 
-fn parse(input: &str, today: Date) -> Option<(i8, i8, i16)> {
+/// Words people put around a date.
+const FILLER: [&str; 21] = [
+    "the",
+    "of",
+    "and",
+    "in",
+    "i",
+    "was",
+    "born",
+    "on",
+    "it",
+    "its",
+    "s",
+    "is",
+    "my",
+    "birthday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
+
+fn parse(input: &str, rules: &Rules, today: Date) -> Option<(i8, i8, i16)> {
     let words: Vec<String> = tokens(input)
         .into_iter()
-        .filter(|t| !["the", "of", "and", "in"].contains(&t.as_str()))
+        .filter(|t| !FILLER.contains(&t.as_str()))
         .collect();
     let Some(at) = words.iter().position(|w| month(w).is_some()) else {
-        let [a, b, c] = &words[..] else { return None };
         // Australian order, unless the year comes first.
-        let (d, y) = if a.len() == 4 { (c, a) } else { (a, c) };
-        return Some((
-            d.parse().ok()?,
-            b.parse().ok()?,
-            year(std::slice::from_ref(y), today)?,
-        ));
+        if let [y, m, d] = &words[..]
+            && y.len() == 4
+            && y.bytes().all(|b| b.is_ascii_digit())
+        {
+            let year = year(std::slice::from_ref(y), rules, today)?;
+            return Some((d.parse().ok()?, m.parse().ok()?, year));
+        }
+        let (d, used) = day(&words)?;
+        let (m, more) = day(&words[used..])?;
+        return Some((d, m, year(&words[used + more..], rules, today)?));
     };
     let m = month(&words[at])?;
     let (before, after) = (&words[..at], &words[at + 1..]);
     if before.is_empty() {
+        // "March nineteen eighty five" has no day, or is the 19th. Asking again beats guessing.
+        if after.len() > 1 && year(after, rules, today).is_some() {
+            return None;
+        }
         let (d, used) = day(after)?;
-        Some((d, m, year(&after[used..], today)?))
+        Some((d, m, year(&after[used..], rules, today)?))
     } else {
         let (d, used) = day(before)?;
         (used == before.len()).then_some(())?;
-        Some((d, m, year(after, today)?))
+        Some((d, m, year(after, rules, today)?))
     }
 }
 
@@ -126,6 +159,15 @@ fn is_tens(word: &str) -> bool {
 
 fn day(words: &[String]) -> Option<(i8, usize)> {
     let first = number(words.first()?)?;
+    // "Oh three" is the third.
+    if first == 0
+        && let Some(unit) = words
+            .get(1)
+            .and_then(|w| number(w))
+            .filter(|n| (1..10).contains(n))
+    {
+        return Some((i8::try_from(unit).ok()?, 2));
+    }
     if is_tens(&words[0])
         && let Some(unit) = words.get(1).and_then(|w| number(w)).filter(|n| (1..10).contains(n))
         // "March twenty, two thousand": the "two" belongs to the year.
@@ -136,7 +178,11 @@ fn day(words: &[String]) -> Option<(i8, usize)> {
     Some((i8::try_from(first).ok()?, 1))
 }
 
-fn year(words: &[String], today: Date) -> Option<i16> {
+fn year(words: &[String], rules: &Rules, today: Date) -> Option<i16> {
+    spoken_year(words, rules, today).filter(|y| (1800..2200).contains(y))
+}
+
+fn spoken_year(words: &[String], rules: &Rules, today: Date) -> Option<i16> {
     if let [w] = words
         && w.len() == 4
         && let Ok(y) = w.parse()
@@ -153,19 +199,28 @@ fn year(words: &[String], today: Date) -> Option<i16> {
                 [n] => n,
                 _ => return None,
             };
-            return Some(lead * value + rest);
+            return lead.checked_mul(value)?.checked_add(rest);
         }
+    }
+    // A lone digit is more likely a slip than a year.
+    if let [w] = words
+        && w.len() == 1
+    {
+        return None;
     }
     match groups(words)?[..] {
         [century @ 18..=20, rest] if rest >= 10 => Some(century * 100 + rest),
         [century @ 18..=20, 0, unit @ 0..=9] => Some(century * 100 + unit),
+        [0, unit @ 0..=9] => Some(2000 + unit),
         [short @ 0..=99] => {
-            let this_century = 2000 + short;
-            Some(if this_century > today.year() {
-                this_century - 100
-            } else {
-                this_century
-            })
+            let recent = 2000 + short;
+            // "35" on a card could be the past or its expiry, so ask for all four digits.
+            let unclear = !rules.not_future && (1..=20).contains(&(recent - today.year()));
+            match recent > today.year() {
+                _ if unclear => None,
+                true => Some(recent - 100),
+                false => Some(recent),
+            }
         }
         _ => None,
     }

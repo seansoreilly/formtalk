@@ -54,6 +54,12 @@ const DEFAULT_MAX_LENGTH: usize = 500;
 
 /// Validates `input` and returns its normalised form. `today` is passed in to keep this pure.
 pub fn validate(kind: FieldType, rules: &Rules, input: &str, today: Date) -> Validated {
+    // Control characters and text-direction marks can't be seen, so they never belong in an answer.
+    let input: String = input
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .filter(|c| !matches!(c, '\u{200b}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'))
+        .collect();
     let input = input.split_whitespace().collect::<Vec<_>>().join(" ");
     if input.is_empty() {
         return Err(Invalid::new("I didn't get an answer for that."));

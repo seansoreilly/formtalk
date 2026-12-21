@@ -1,6 +1,6 @@
 //! Reads fillable fields.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use lopdf::{Dictionary, Document, Object, ObjectId, decode_text_string};
 use uuid::Uuid;
@@ -13,6 +13,7 @@ use crate::{
 const READ_ONLY: i64 = 1;
 const REQUIRED: i64 = 1 << 1;
 const PUSH_BUTTON: i64 = 1 << 16;
+const EDITABLE: i64 = 1 << 18;
 pub const MULTILINE: i64 = 1 << 12;
 pub const COMB: i64 = 1 << 24;
 
@@ -30,11 +31,14 @@ pub struct Widget {
     pub rect: Rect,
     /// Appearance name that means "ticked". Buttons only.
     pub on_state: Option<String>,
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct AcroField {
     pub id: ObjectId,
+    /// Other objects with the same full name. A PDF treats them all as one field.
+    pub twins: Vec<ObjectId>,
     pub name: String,
     pub tooltip: Option<String>,
     pub kind: Kind,
@@ -70,8 +74,17 @@ pub fn fields(doc: &Document) -> Vec<AcroField> {
         }
     }
     let mut out = Vec::new();
+    let mut seen = HashSet::new();
     for id in references(doc, form_dict(doc), b"Fields") {
-        walk(doc, id, &Inherited::default(), &pages, 0, &mut out);
+        walk(
+            doc,
+            id,
+            &Inherited::default(),
+            &pages,
+            0,
+            &mut seen,
+            &mut out,
+        );
     }
     out
 }
@@ -104,12 +117,14 @@ fn walk(
     parent: &Inherited,
     pages: &HashMap<ObjectId, u32>,
     depth: u8,
+    seen: &mut HashSet<ObjectId>,
     out: &mut Vec<AcroField>,
 ) {
     let Ok(dict) = doc.get_dictionary(id) else {
         return;
     };
-    if depth > 16 {
+    // Broken or hostile files can point back at a field's own parents.
+    if depth > 16 || !seen.insert(id) {
         return;
     }
     let mut here = parent.clone();
@@ -138,7 +153,7 @@ fn walk(
         .into_iter()
         .partition(|k| doc.get_dictionary(*k).is_ok_and(|d| d.has(b"T")));
     for kid in named {
-        walk(doc, kid, &here, pages, depth + 1, out);
+        walk(doc, kid, &here, pages, depth + 1, seen, out);
     }
 
     let kind = match here.kind.as_deref() {
@@ -158,10 +173,25 @@ fn walk(
     if widgets.is_empty() {
         return;
     }
+    let options = options(doc, dict, kind, &widgets);
+    if let Some(twin) = out
+        .iter_mut()
+        .find(|f| f.name == here.name && f.kind == kind)
+    {
+        twin.twins.push(id);
+        twin.widgets.extend(widgets);
+        for option in options {
+            if !twin.options.contains(&option) {
+                twin.options.push(option);
+            }
+        }
+        return;
+    }
     out.push(AcroField {
         id,
+        twins: Vec::new(),
         tooltip: text(doc, dict, b"TU"),
-        options: options(doc, dict, kind, &widgets),
+        options,
         name: here.name,
         kind,
         flags: here.flags,
@@ -171,7 +201,9 @@ fn walk(
 }
 
 fn widget(doc: &Document, id: ObjectId, pages: &HashMap<ObjectId, u32>) -> Option<Widget> {
+    const HIDDEN: i64 = 1 << 1;
     let dict = doc.get_dictionary(id).ok()?;
+    let flags = dict.get_deref(b"F", doc).and_then(Object::as_i64);
     let on_state = dict
         .get_deref(b"AP", doc)
         .and_then(Object::as_dict)
@@ -185,6 +217,7 @@ fn widget(doc: &Document, id: ObjectId, pages: &HashMap<ObjectId, u32>) -> Optio
         page: *pages.get(&id)?,
         rect: geometry::rect(doc, dict.get(b"Rect").ok()?)?,
         on_state,
+        hidden: flags.unwrap_or(0) & HIDDEN != 0,
     })
 }
 
@@ -233,6 +266,11 @@ pub fn form(doc: &Document) -> Form {
         fields: Vec::new(),
     };
     let mut found = fields(doc);
+    // Don't ask about boxes nobody can see. Hidden copies of a visible field still get filled in.
+    for f in &mut found {
+        f.widgets.retain(|w| !w.hidden);
+    }
+    found.retain(|f| !f.widgets.is_empty());
     // Reading order: page, then top to bottom, then left to right.
     found.sort_by(|a, b| {
         let key = |f: &AcroField| {
@@ -288,6 +326,8 @@ pub fn form(doc: &Document) -> Form {
         match f.kind {
             Kind::Text => validation.max_length = f.max_len,
             Kind::Button if f.options.len() < 2 => kind = FieldType::YesNo,
+            // The list is only a suggestion, so any answer is allowed.
+            Kind::Choice if f.flags & EDITABLE != 0 => {}
             _ => {
                 kind = FieldType::Choice;
                 options = Some(

@@ -8,12 +8,16 @@ export interface CallEvents {
   turnComplete: () => void;
   field: (field: Field) => void;
   review: () => void;
+  asking: (field: string | null) => void;
   error: (message: string) => void;
-  ended: () => void;
+  /** `lost` means the connection dropped without either side ending the call. */
+  ended: (lost: boolean) => void;
 }
 
 type Message =
-  | { type: "ready" | "interrupted" | "turn_complete" | "review" | "ended" | "tool" }
+  | { type: "ready" | "interrupted" | "turn_complete" | "review" | "tool" }
+  | { type: "ended"; reason: string }
+  | { type: "asking"; field: string | null }
   | { type: "caption"; who: "user" | "agent"; text: string }
   | { type: "field"; field: Field }
   | { type: "error"; message: string };
@@ -43,7 +47,7 @@ export class Call {
       if (typeof data === "string") this.handle(JSON.parse(data) as Message);
       else this.play(data);
     };
-    this.socket.onclose = () => this.end();
+    this.socket.onclose = () => this.end(true);
   }
 
   private send(message: object): void {
@@ -67,6 +71,9 @@ export class Call {
       case "review":
         this.on.review();
         break;
+      case "asking":
+        this.on.asking(message.field);
+        break;
       case "error":
         this.on.error(message.message);
         break;
@@ -74,6 +81,10 @@ export class Call {
         this.silence();
         break;
       case "ended":
+        if (message.reason === "time limit")
+          this.on.error(
+            "Time's up for this call. Your answers are saved, so you can keep talking.",
+          );
         this.end();
         break;
     }
@@ -132,13 +143,13 @@ export class Call {
     this.send({ type: "text", text });
   }
 
-  end(): void {
+  end(lost = false): void {
     if (this.closed) return;
     this.closed = true;
     this.silence();
     for (const track of this.microphone?.getTracks() ?? []) track.stop();
     void this.audio.close();
     this.socket.close();
-    this.on.ended();
+    this.on.ended(lost);
   }
 }

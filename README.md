@@ -48,6 +48,7 @@ flowchart LR
 - **The agent can't save an answer by itself.** It calls `record_answer`, and plain Rust code checks and formats the value. A date in the future or a Medicare number with a wrong check digit comes back with a reason to say aloud.
 - **Fields come from the PDF first.** Fillable forms show their questions straight away. Document Intelligence and a text model then improve labels and wording, but they can't change what the PDF says about lists, tick boxes or required fields.
 - **Questions about the form are answered from its own notes,** with the page number.
+- **An access code can guard uploads and calls,** because both use paid services.
 - **Forms live in memory only,** for up to 30 minutes. Logs contain field names and results, never answers.
 
 | Crate | Job |
@@ -73,6 +74,8 @@ No test uses a real API or needs a key.
 
 - Letters outside Western European alphabets can't be drawn on the form yet. The app tells you which answers are affected.
 - Signature fields are left blank.
+- If a form restricts editing, the filled copy doesn't keep that restriction.
+- Each address can upload 10 forms every ten minutes, and gets 10 wrong access codes in that time. People sharing one address share those limits.
 - On scanned forms, answers are lined up with the labels and tick boxes, because the layout service doesn't report empty boxes. Check the preview before you download.
 - Sessions are in memory, so the app runs as a single copy.
 

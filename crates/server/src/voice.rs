@@ -1,6 +1,7 @@
 //! Joins a browser to a voice session and runs the tools in between.
 
 use std::{
+    net::IpAddr,
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
@@ -39,8 +40,8 @@ impl Drop for InCall {
     }
 }
 
-pub async fn handle(mut socket: WebSocket, app: Arc<App>, session: Arc<Session>) {
-    let reason = match talk(&mut socket, &app, &session).await {
+pub async fn handle(mut socket: WebSocket, app: Arc<App>, session: Arc<Session>, from: IpAddr) {
+    let reason = match talk(&mut socket, &app, &session, from).await {
         Ok(reason) => reason,
         Err(message) => {
             let _ = send(&mut socket, json!({ "type": "error", "message": message })).await;
@@ -70,28 +71,16 @@ async fn started(socket: &mut WebSocket) -> Option<String> {
     }
 }
 
-fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
-}
-
 async fn talk(
     socket: &mut WebSocket,
     app: &App,
     session: &Arc<Session>,
+    from: IpAddr,
 ) -> Result<&'static str, &'static str> {
     let code = started(socket)
         .await
         .ok_or("The call didn't start properly. Please try again.")?;
-    if app
-        .config
-        .access_code
-        .as_ref()
-        .is_some_and(|wanted| !same(wanted, code.trim()))
-    {
-        // Slows down guessing.
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        return Err("That access code isn't right.");
-    }
+    app.check_code(from, &code)?;
     let (reading, empty) = {
         let progress = lock(&session.progress);
         (progress.reading, progress.form.fields.is_empty())
@@ -134,6 +123,9 @@ async fn talk(
     loop {
         let event = tokio::select! {
             () = &mut deadline => return Ok("time limit"),
+            () = session.deleted.notified() => {
+                return Err("This form has been deleted. Please upload it again.");
+            }
             message = socket.recv() => {
                 let input = match message {
                     Some(Ok(Message::Binary(pcm))) => Input::Audio(pcm.to_vec()),
@@ -272,6 +264,8 @@ async fn execute(app: &App, session: &Session, name: &str, args: &Value) -> (Val
             .iter()
             .map(|f| json!({ "type": "field", "field": f })),
     );
+    let asking = tools::next(&lock(&session.progress)).map(|f| f.id.clone());
+    updates.push(json!({ "type": "asking", "field": asking }));
     if outcome.finished {
         updates.push(json!({ "type": "review" }));
     }

@@ -22,10 +22,16 @@ export function PageView({ source, fields, current, marks }: Props): ReactElemen
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    let live = true;
     const task = getDocument({ url: source, standardFontDataUrl: "/pdf-fonts/" });
     setFailed(false);
-    task.promise.then(setPdf, () => setFailed(true));
+    task.promise.then(
+      (loaded) => live && setPdf(loaded),
+      () => live && setFailed(true),
+    );
     return () => {
+      live = false;
+      setPdf(null);
       void task.destroy();
     };
   }, [source]);
