@@ -82,6 +82,7 @@ pub fn app(state: Arc<App>) -> Router {
 async fn settings(State(app): Shared) -> Json<Value> {
     Json(json!({
         "practice": app.practice,
+        "documents": app.config.di.is_some(),
         "access_code": app.config.access_code.is_some(),
         "max_mb": app.config.max_bytes / 1024 / 1024,
         "max_pages": app.config.max_pages,
