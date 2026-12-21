@@ -242,3 +242,14 @@ fn only_boxes_with_room_for_a_phone_number_ask_for_one() {
     let kinds: Vec<_> = form.fields.iter().map(|f| f.kind).collect();
     assert_eq!(kinds, [FieldType::Text, FieldType::Phone]);
 }
+
+#[test]
+fn a_card_expiry_is_a_month_and_year() {
+    let original = pdf(
+        vec![field("Tx", "Card valid to"), field("Tx", "Expiry date")],
+        |_, _| {},
+    );
+    let form = read(&open(&original, 10).unwrap());
+    let kinds: Vec<_> = form.fields.iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, [FieldType::Expiry, FieldType::Expiry]);
+}

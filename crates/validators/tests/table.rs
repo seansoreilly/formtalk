@@ -594,3 +594,19 @@ fn round_two() {
         &["jane.citizen@example.com"],
     );
 }
+
+#[test]
+fn months_and_years() {
+    table(
+        T::Expiry,
+        &Rules::default(),
+        &[
+            ("05/2030", "05/2030"),
+            ("5/2030", "05/2030"),
+            ("May 2030", "05/2030"),
+            ("may twenty thirty", "05/2030"),
+            ("it's 11 2029", "11/2029"),
+        ],
+        &["13/2099", "0/2030", "May", "2030", "3 May 2030", "05/30"],
+    );
+}

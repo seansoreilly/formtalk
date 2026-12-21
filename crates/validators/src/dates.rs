@@ -22,6 +22,28 @@ pub fn validate(rules: &Rules, input: &str, today: Date) -> Validated {
     Ok(format!("{d:02}/{m:02}/{y:04}"))
 }
 
+/// A month and year, written as 05/2030.
+pub fn month_year(rules: &Rules, input: &str, today: Date) -> Validated {
+    let bad =
+        || Invalid::new("I need the month and all four digits of the year, such as May 2030.");
+    let words: Vec<String> = tokens(input)
+        .into_iter()
+        .filter(|t| !FILLER.contains(&t.as_str()))
+        .collect();
+    let (first, rest) = words.split_first().ok_or_else(bad)?;
+    let m = match month(first) {
+        Some(m) => m,
+        // Only a number of one or two digits is a month. "2030" alone has none.
+        None if first.len() <= 2 => first.parse().map_err(|_| bad())?,
+        None => return Err(bad()),
+    };
+    if !(1..=12).contains(&m) {
+        return Err(Invalid::new("A month is a number from 1 to 12."));
+    }
+    let y = year(rest, rules, today).ok_or_else(bad)?;
+    Ok(format!("{m:02}/{y:04}"))
+}
+
 /// Words people put around a date.
 const FILLER: [&str; 37] = [
     "the",

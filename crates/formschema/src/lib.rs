@@ -165,6 +165,8 @@ fn infer(label: &str) -> (FieldType, Rules) {
         FieldType::Text
     } else if has("postcode") {
         FieldType::Postcode
+    } else if has("expiry") || has("expires") || (has("valid") && (has("to") || has("until"))) {
+        FieldType::Expiry
     } else if has("date") || has("dob") || has("birth") {
         FieldType::Date
     } else if has("state") {
@@ -187,6 +189,7 @@ fn fits(kind: FieldType, room: usize) -> bool {
     room >= match kind {
         FieldType::Medicare | FieldType::Phone => 10,
         FieldType::Date => 8,
+        FieldType::Expiry => 6,
         FieldType::Email => 6,
         FieldType::Postcode => 4,
         FieldType::State => 3,

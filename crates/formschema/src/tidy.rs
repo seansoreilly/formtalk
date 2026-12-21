@@ -120,7 +120,7 @@ fn schema() -> Value {
                 "required": ["id", "label", "question", "section", "type", "required"],
                 "properties": {
                     "id": text, "label": text, "question": text, "section": text,
-                    "type": { "type": "string", "enum": ["text", "date", "email", "phone", "postcode", "medicare", "medicare_irn", "state", "yes_no", "choice"] },
+                    "type": { "type": "string", "enum": ["text", "date", "expiry", "email", "phone", "postcode", "medicare", "medicare_irn", "state", "yes_no", "choice"] },
                     "required": { "type": "boolean" }
                 }
             }}

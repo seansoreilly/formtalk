@@ -471,4 +471,7 @@ async fn browsers_check_for_a_new_page() {
     assert_eq!(page.status(), StatusCode::OK);
     let cache = page.headers().get("cache-control");
     assert_eq!(cache.unwrap(), "no-cache");
+    // Answers must never travel unencrypted once a browser has seen the site over HTTPS.
+    let https = page.headers().get("strict-transport-security");
+    assert_eq!(https.unwrap(), "max-age=31536000");
 }

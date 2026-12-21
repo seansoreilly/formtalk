@@ -13,6 +13,8 @@ pub enum FieldType {
     #[default]
     Text,
     Date,
+    /// A month and year, such as when a card runs out.
+    Expiry,
     Email,
     Phone,
     Postcode,
@@ -79,6 +81,7 @@ pub fn validate(kind: FieldType, rules: &Rules, input: &str, today: Date) -> Val
     match kind {
         FieldType::Text => Ok(input),
         FieldType::Date => dates::validate(rules, &input, today),
+        FieldType::Expiry => dates::month_year(rules, &input, today),
         // Unlike the spaces in a number, no part of an address can be dropped to make it fit.
         FieldType::Email => words::email(&input).and_then(|e| within(e, rules.max_length)),
         FieldType::Phone => digits::phone(&input),
