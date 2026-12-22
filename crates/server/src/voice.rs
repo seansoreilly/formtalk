@@ -114,9 +114,20 @@ async fn talk(
     tokio::pin!(deadline);
     let mut handle: Option<String> = None;
     let mut reconnects = 0;
+    // Models sometimes stop without asking anything. If the user stays quiet too, prompt once.
+    let mut turn = String::new();
+    let mut nudge = Nudge::default();
     loop {
         let event = tokio::select! {
             () = &mut deadline => return Ok("time limit"),
+            () = nudge.due() => {
+                if let Some(text) = waiting(session) {
+                    tracing::info!(session = %session.id, "prompting a quiet agent");
+                    let _ = call.input.send(Input::Text(text)).await;
+                }
+                nudge.fired();
+                continue;
+            }
             () = async { drop(deleted.wait_for(|gone| *gone).await) } => {
                 return Err("This form has been deleted. Please upload it again.");
             }
@@ -125,7 +136,10 @@ async fn talk(
                     Some(Ok(Message::Binary(pcm))) => Input::Audio(pcm.to_vec()),
                     Some(Ok(Message::Text(text))) => match serde_json::from_str(&text) {
                         Ok(FromBrowser::Text { text }) => match typed(&text) {
-                            Some(text) => Input::Text(text),
+                            Some(text) => {
+                                nudge.reset();
+                                Input::Text(text)
+                            }
                             None => continue,
                         },
                         Ok(FromBrowser::MicOff) => Input::AudioEnd,
@@ -140,9 +154,12 @@ async fn talk(
             }
             event = call.events.recv() => event.unwrap_or(Event::Closed),
         };
+        // Talking counts as using the form.
+        session.touch();
         let sent = match event {
             Event::Audio(pcm) => socket.send(Message::Binary(pcm.into())).await.map_err(drop),
             Event::UserSaid(text) => {
+                nudge.reset();
                 send(
                     socket,
                     json!({ "type": "caption", "who": "user", "text": text }),
@@ -150,15 +167,25 @@ async fn talk(
                 .await
             }
             Event::AgentSaid(text) => {
+                nudge.cancel();
+                turn.push_str(&text);
                 send(
                     socket,
                     json!({ "type": "caption", "who": "agent", "text": text }),
                 )
                 .await
             }
-            Event::Interrupted => send(socket, json!({ "type": "interrupted" })).await,
+            Event::Interrupted => {
+                nudge.reset();
+                send(socket, json!({ "type": "interrupted" })).await
+            }
             Event::TurnComplete => {
                 reconnects = 0;
+                // Only a turn that spoke counts. A turn of tool calls alone says nothing either way.
+                if !turn.trim().is_empty() && !turn.contains('?') {
+                    nudge.arm(app.config.nudge_after);
+                }
+                turn.clear();
                 send(socket, json!({ "type": "turn_complete" })).await
             }
             Event::Resumable(new) => {
@@ -214,6 +241,55 @@ async fn talk(
             return Ok("browser left");
         }
     }
+}
+
+/// A one-off prompt for an agent that stopped without asking anything.
+#[derive(Default)]
+struct Nudge {
+    at: Option<tokio::time::Instant>,
+    used: bool,
+}
+
+impl Nudge {
+    fn arm(&mut self, after: Duration) {
+        if !self.used {
+            self.at = Some(tokio::time::Instant::now() + after);
+        }
+    }
+
+    /// The agent is talking again, so it doesn't need a prompt.
+    fn cancel(&mut self) {
+        self.at = None;
+    }
+
+    /// The user spoke, so a later silence may need a prompt again.
+    fn reset(&mut self) {
+        self.at = None;
+        self.used = false;
+    }
+
+    fn fired(&mut self) {
+        self.at = None;
+        self.used = true;
+    }
+
+    async fn due(&self) {
+        match self.at {
+            Some(at) => tokio::time::sleep_until(at).await,
+            None => std::future::pending().await,
+        }
+    }
+}
+
+/// What to tell a quiet agent, or nothing when the interview is over.
+fn waiting(session: &Session) -> Option<String> {
+    let progress = lock(&session.progress);
+    tools::next(&progress).map(|f| {
+        format!(
+            "[The user is waiting. Ask the next question: {}]",
+            f.question
+        )
+    })
 }
 
 /// Square brackets mark messages from the app, so typed text can't use them.

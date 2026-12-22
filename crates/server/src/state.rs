@@ -37,12 +37,20 @@ pub struct App {
 pub struct Session {
     pub id: Uuid,
     pub created: Instant,
+    /// When the form was last looked at, answered or talked about.
+    pub used: Mutex<Instant>,
     pub original: Vec<u8>,
     pub progress: Mutex<Progress>,
     pub guidance: RwLock<Index>,
     pub in_call: AtomicBool,
     /// Ends any call when the form is deleted.
     pub deleted: watch::Sender<bool>,
+}
+
+impl Session {
+    pub fn touch(&self) {
+        *lock(&self.used) = Instant::now();
+    }
 }
 
 pub struct Progress {
@@ -117,11 +125,19 @@ impl App {
         lock(&self.sessions).insert(session.id, session);
     }
 
+    /// Finds a live form and marks it as used.
     pub fn session(&self, id: Uuid) -> Option<Arc<Session>> {
-        lock(&self.sessions)
+        let session = lock(&self.sessions)
             .get(&id)
-            .filter(|s| s.created.elapsed() < self.config.session_ttl)
-            .cloned()
+            .filter(|s| self.alive(s))
+            .cloned()?;
+        session.touch();
+        Some(session)
+    }
+
+    fn alive(&self, session: &Session) -> bool {
+        session.created.elapsed() < self.config.session_max
+            && lock(&session.used).elapsed() < self.config.session_ttl
     }
 
     pub fn remove(&self, id: Uuid) {
@@ -133,7 +149,7 @@ impl App {
     /// Forgets expired sessions and old upload counts.
     pub fn sweep(&self) {
         lock(&self.sessions).retain(|_, s| {
-            let keep = s.created.elapsed() < self.config.session_ttl;
+            let keep = self.alive(s);
             if !keep {
                 s.deleted.send_replace(true);
             }

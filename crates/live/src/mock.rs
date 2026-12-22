@@ -12,6 +12,9 @@ use tokio_tungstenite::{WebSocketStream, accept_async, tungstenite::Message};
 /// Text that makes the mock drop the connection, to exercise resumption.
 pub const DROP: &str = "please drop the connection";
 
+/// Text that makes the mock end its turn without asking anything, as real models sometimes do.
+pub const QUIET: &str = "please go quiet";
+
 /// Starts the mock on a free local port and returns its base address.
 pub async fn start() -> std::io::Result<String> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -123,6 +126,12 @@ impl Agent {
                 .unwrap_or("What else?")
                 .to_owned()
         };
+        if said == QUIET {
+            return Some("Okay.".into());
+        }
+        if said.starts_with("[The user is waiting") {
+            return Some(ask(&next));
+        }
         if said.starts_with('[') {
             return Some(format!(
                 "Hi, I'll help you fill in this form. {}",
@@ -177,11 +186,12 @@ impl Agent {
                 result["error"].as_str().unwrap_or("That didn't work.")
             ));
         }
-        if status["next"].is_null() {
+        // A saved answer names the next question, so the agent needn't remember it.
+        if result["next"].is_null() {
             self.call("finish_interview", json!({})).await?;
             return Some("Thanks, that's everything. Please check your answers.".into());
         }
-        Some(format!("Thanks. {}", ask(&status["next"])))
+        Some(format!("Thanks. {}", ask(&result["next"])))
     }
 }
 
