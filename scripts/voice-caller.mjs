@@ -133,7 +133,7 @@ const facts = Object.entries(person)
 async function decide(transcript, note) {
   const prompt = `You are role-playing a person filling in a patient registration form by talking to a voice assistant on the phone. Use only these made-up details:
 ${facts}
-Behaviour: answer only what you are asked, briefly and naturally, as people talk. Say numbers the way people say them aloud. Spell your name or email letter by letter only when asked. Confirm read-backs only if they match your details; otherwise correct them. If you are asked something your details don't cover, say you don't know or that it's fine to skip.
+Behaviour: answer only what you are asked, briefly and naturally, as people talk. Say numbers the way people say them aloud. Spell your name or email letter by letter only when asked. When the assistant reads a number back, compare it digit by digit with your details, ignoring spaces and how the digits are grouped. Confirm it if every digit matches; otherwise say which part is wrong, digit by digit. If you are asked something your details don't cover, say you don't know or that it's fine to skip.
 ${opts.quirks ? `Extra behaviour for this test: ${opts.quirks}` : ""}
 ${note ?? ""}
 
@@ -271,7 +271,8 @@ ws.onmessage = ({ data }) => {
     // The assistant sometimes follows one turn straight away with another. Answer only once it rests.
     const ended = Date.now();
     setTimeout(() => {
-      if (lastAudio <= ended && !agentText) respond();
+      // Don't answer twice: skip if the caller is still speaking its last answer.
+      if (lastAudio <= ended && !agentText && Date.now() > speakingUntil) respond();
     }, 1200);
   }
 };
