@@ -9,7 +9,7 @@ FormTalk is for people who find forms hard: low literacy, low vision, English as
 What is technically interesting:
 
 - A Rust server sits between the browser and a voice model (Gemini Live). The model can only save an answer by calling a tool, and plain Rust code validates it first. Dates, Medicare check digits, phone numbers and similar are checked in code, not by the model.
-- Answers are written into fillable, flat and scanned PDFs. Fields come from the PDF first, and a layout service only improves labels and wording.
+- Answers are written into fillable, flat and scanned PDFs. In a fillable form the questions come from the PDF itself, and a layout service only improves labels and wording. Flat and scanned forms need the layout service to find the questions.
 - The voice agent is behind a trait, so a scripted stand-in runs the whole flow with no keys. The tests use it too.
 
 To try it without any keys, follow [Run it](#run-it) and click a sample form. You type your answers in this mode, because the voice agent is replaced by a script. The screenshots here were taken that way. Live voice has not been run against the real service yet (see Status).
@@ -39,7 +39,7 @@ npm ci --prefix web && npm run build --prefix web
 cargo run --bin formtalk
 ```
 
-Open http://127.0.0.1:8080 and pick a sample form, or upload your own. Without keys it runs in **practice mode**: a scripted helper stands in for the voice agent, and you type your answers.
+Open http://127.0.0.1:8080 and pick a sample form, or upload your own. Without keys it runs in **practice mode**: a scripted helper stands in for the voice agent, and you type your answers. Without Document Intelligence your own form must be a fillable PDF. The scanned sample works because its layout is bundled.
 
 For real voice, copy `.env.example` to `.env` and add a Gemini API key. For scanned forms, and fillable forms that don't name their boxes, add an Azure AI Document Intelligence endpoint and key. The free tiers are enough for trying it out: Gemini Live allows 20 requests a day, and Document Intelligence reads the first two pages of each form. Google may use free-tier content to improve its products.
 
