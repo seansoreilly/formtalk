@@ -131,6 +131,8 @@ resource "azurerm_container_app" "main" {
     min_replicas = 0
     # Sessions live in memory, so every request must reach the same replica.
     max_replicas = 1
+    # Stay up as long as an unused form is kept, so a short break doesn't lose it.
+    cooldown_period_in_seconds = 1800
 
     container {
       name   = "formtalk"
@@ -138,6 +140,11 @@ resource "azurerm_container_app" "main" {
       cpu    = 0.5
       memory = "1Gi"
 
+      env {
+        # A Sydney voice from Gemini's voice library.
+        name  = "GEMINI_LIVE_VOICE"
+        value = "en-au-csagent-3"
+      }
       env {
         name  = "TRUST_PROXY"
         value = "true"

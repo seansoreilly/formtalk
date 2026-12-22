@@ -459,7 +459,10 @@ function Workspace({ initial, settings, onLeave }: WorkspaceProps): ReactElement
         ))}
         {gone && (
           <Notice bad>
-            <p>This form has been deleted from the server. Forms are kept for 30 minutes.</p>
+            <p>
+              This form has been deleted from the server. Forms are kept for 30 minutes after you
+              last use them, and 2 hours at most.
+            </p>
             <Button type="button" variant="outline" onClick={onLeave}>
               Choose a form again
             </Button>
