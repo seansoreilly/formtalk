@@ -20,10 +20,10 @@ Read [Real data](#real-data) before using it with anyone's real details.
 
 | Part | State |
 |---|---|
-| Fillable forms: read, interview, review, fill, download | Works, tested end to end against a scripted agent |
+| Fillable forms: read, interview, review, fill, download | Works, tested end to end against a scripted agent and by voice with Gemini Live |
 | Scanned forms: answer placement | Tested with a hand-made layout file, not yet with real Document Intelligence output |
-| Live voice with Gemini | Written to the published API, not yet run against the real service |
-| Azure deployment | Terraform validates, never applied |
+| Live voice with Gemini | Works. Tested with made-up callers speaking real audio (`scripts/voice-caller.mjs`), not yet widely with real people |
+| Azure deployment | Running on Container Apps in Australia East, deployed with Terraform. No deploy workflow yet |
 | Traces in Application Insights, evaluation numbers | Not built yet |
 
 Filled forms have been checked in Chrome and macOS Quick Look, but not in Acrobat.
@@ -116,7 +116,14 @@ Until Gemini runs under an agreement that covers health information, the start p
 
 ## Deploy to Azure
 
-`infra/` creates Container Apps, Key Vault, Application Insights and Document Intelligence. CI publishes the image to GitHub's container registry for every commit to `main`, so there is no registry to pay for. The app scales to zero when nobody is using it, so the first visit after a quiet spell takes about 20 seconds. Set `document_location` if Document Intelligence isn't offered in your region.
+`infra/` creates Container Apps, Key Vault, Application Insights and Document Intelligence. CI publishes the image to GitHub's container registry for every commit to `main`, so there is no registry to pay for. The app scales to zero after 30 minutes without use, so the first visit after a quiet spell takes about 20 seconds. Set `document_location` if Document Intelligence isn't offered in your region.
+
+Terraform keeps its state in Azure Storage, named in `infra/backend.hcl`. Create that storage once, outside Terraform, so destroying the app can't delete its own state. Give yourself `Storage Blob Data Contributor` on it, then:
+
+```sh
+cd infra
+terraform init -backend-config=backend.hcl
+```
 
 1. Run `terraform apply` with your `subscription_id` and a `suffix`.
 2. Add `gemini-api-key`, `di-key` and `access-code` to the Key Vault it created.
