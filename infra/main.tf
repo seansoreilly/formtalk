@@ -6,6 +6,8 @@ terraform {
       version = "~> 4.0"
     }
   }
+  # State lives in Azure Storage, reached with your Azure sign-in. See backend.hcl.
+  backend "azurerm" {}
 }
 
 provider "azurerm" {
