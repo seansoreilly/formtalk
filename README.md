@@ -59,7 +59,7 @@ flowchart LR
 - **Fields come from the PDF first.** Fillable forms show their questions straight away. Document Intelligence and a text model then improve labels and wording, but they can't change what the PDF says about lists, tick boxes or required fields.
 - **Questions about the form are answered from its own notes,** with the page number.
 - **An access code can guard the app.** It's needed to upload a form, and only an uploaded form can start a call.
-- **Forms live in memory only,** for up to 30 minutes. Logs contain field names and results, never answers.
+- **Forms live in memory only,** until 30 minutes after their last use, and 2 hours at most. Logs contain field names and results, never answers.
 - **`/privacy` tells users how their data is handled,** including what Google and Microsoft keep. If you change what is stored, logged or sent, change `web/src/Privacy.tsx` too.
 
 | Crate | Job |
@@ -81,6 +81,13 @@ npm test --prefix web
 
 No test uses a real API or needs a key.
 
+To test a real voice call, `scripts/voice-caller.mjs` plays a made-up caller. It speaks with the Mac's built-in voices, streams them to FormTalk as microphone audio, and uses a Gemini text model to decide its replies. It then checks what was saved. It needs macOS and a Gemini key, and each run uses one Gemini Live call.
+
+```sh
+GEMINI_API_KEY=… node scripts/voice-caller.mjs --person tom --voice Daniel \
+  --quirks "Change your email halfway through. Stay silent once."
+```
+
 ## Limits
 
 - Letters outside Western European alphabets can't be drawn on the form yet. The app tells you which answers are affected.
@@ -95,7 +102,7 @@ No test uses a real API or needs a key.
 
 ## Real data
 
-FormTalk itself keeps forms and answers in memory only, for up to 30 minutes, and never logs answers. The services it calls are the open question, and health details are sensitive information under the Privacy Act.
+FormTalk itself keeps forms and answers in memory only, until 30 minutes after their last use and 2 hours at most, and never logs answers. The services it calls are the open question, and health details are sensitive information under the Privacy Act.
 
 | Need | State |
 |---|---|

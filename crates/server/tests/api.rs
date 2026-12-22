@@ -509,3 +509,92 @@ async fn required_questions_can_be_left_blank() {
     let filled = reqwest::get(format!("http://{url}/filled")).await.unwrap();
     assert_eq!(filled.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn a_quiet_agent_is_prompted_to_ask_the_next_question() {
+    let host = start(|c| c.nudge_after = Duration::from_millis(300)).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url).await;
+    talk.until("turn_complete").await;
+    talk.say("Jane Citizen").await;
+    // The agent ends its turn without a question, then the app prompts it once.
+    let quiet = talk.say(live::mock::QUIET).await;
+    assert!(!reply(&quiet).contains('?'), "{}", reply(&quiet));
+    let prompted = talk.until("turn_complete").await;
+    assert!(
+        reply(&prompted).contains("Date of birth"),
+        "{}",
+        reply(&prompted)
+    );
+}
+
+#[tokio::test]
+async fn the_user_speaking_first_means_no_prompt() {
+    let host = start(|c| c.nudge_after = Duration::from_millis(300)).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url).await;
+    talk.until("turn_complete").await;
+    talk.say(live::mock::QUIET).await;
+    let answer = talk.say("Jane Citizen").await;
+    assert!(
+        reply(&answer).contains("Date of birth"),
+        "{}",
+        reply(&answer)
+    );
+    // Nothing else should arrive: the user spoke before the prompt was due.
+    let extra = tokio::time::timeout(Duration::from_millis(800), talk.0.next()).await;
+    assert!(extra.is_err(), "{extra:?}");
+}
+
+#[tokio::test]
+async fn using_a_form_keeps_it_until_the_hard_limit() {
+    let (host, app) = start_app(|c| {
+        c.session_ttl = Duration::from_millis(1000);
+        c.session_max = Duration::from_millis(2600);
+    })
+    .await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let look = || async {
+        reqwest::get(format!("http://{url}"))
+            .await
+            .unwrap()
+            .status()
+    };
+    // Looked at every 700 ms, so it is never idle for a whole second.
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        app.sweep();
+        assert_eq!(look().await, StatusCode::OK);
+    }
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    app.sweep();
+    assert_eq!(look().await, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn an_unused_form_expires() {
+    let (host, app) = start_app(|c| c.session_ttl = Duration::from_millis(500)).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    app.sweep();
+    let status = reqwest::get(format!("http://{url}"))
+        .await
+        .unwrap()
+        .status();
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_silent_user_is_checked_on_once() {
+    let host = start(|c| c.check_in_after = Duration::from_millis(300)).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url).await;
+    talk.until("turn_complete").await;
+    // The user doesn't answer the first question, so the agent checks on them.
+    let check = talk.until("turn_complete").await;
+    assert!(reply(&check).contains("still there"), "{}", reply(&check));
+    assert!(reply(&check).contains("Full name"), "{}", reply(&check));
+    // Only once, until the user speaks again.
+    let extra = tokio::time::timeout(Duration::from_millis(900), talk.0.next()).await;
+    assert!(extra.is_err(), "{extra:?}");
+}

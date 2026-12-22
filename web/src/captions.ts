@@ -9,7 +9,9 @@ export interface Line {
 export function addCaption(lines: Line[], who: Line["who"], text: string): Line[] {
   const last = lines.at(-1);
   if (last && last.who === who && !last.done) {
-    return [...lines.slice(0, -1), { ...last, text: last.text + text }];
+    // After a pause, such as saving an answer, the next sentence can arrive without its space.
+    const gap = /[.?!]$/.test(last.text) && /^[A-Z]/.test(text) ? " " : "";
+    return [...lines.slice(0, -1), { ...last, text: last.text + gap + text }];
   }
   const closed = lines.map((line) => (line.done ? line : { ...line, done: true }));
   return [...closed, { id: (last?.id ?? 0) + 1, who, text: text.trimStart(), done: false }];

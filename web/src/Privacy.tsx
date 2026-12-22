@@ -34,7 +34,8 @@ export function PrivacyText({ settings }: { settings: api.Settings | null }): Re
       <Part title="The short version">
         <List>
           <li>
-            FormTalk keeps your form and answers in memory for up to 30 minutes, then deletes them.
+            FormTalk keeps your form and answers in memory while you use them. It deletes them after
+            30 minutes without use, and after 2 hours at most.
           </li>
           <li>FormTalk doesn't save recordings or transcripts of what you say.</li>
           <li>
@@ -49,9 +50,9 @@ export function PrivacyText({ settings }: { settings: api.Settings | null }): Re
         <List>
           <li>
             <b>Your PDF and answers</b> are held in the server's memory. They aren't written to a
-            disk or database. They go 30 minutes after you upload the form, even if you are still
-            using it, or as soon as you choose “Close and delete this form”. Closing the tab doesn't
-            delete them early.
+            disk or database. They go after 30 minutes without use, 2 hours after you upload the
+            form even if you are still using it, or as soon as you choose “Close and delete this
+            form”. Closing the tab doesn't delete them early.
           </li>
           <li>
             <b>Your voice and the conversation</b> pass through the server and aren't saved there.

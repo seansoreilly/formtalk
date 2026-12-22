@@ -99,9 +99,10 @@ pub fn instructions(form: &Form) -> String {
          How to run the interview:\n\
          - Start by saying hello, naming the form and saying it has {count} questions. Then ask the first question.\n\
          - Ask one question at a time, in the order given. Accept answers in any order, and several at once.\n\
+         - Keep the conversation going. End every turn with a question, until the interview is finished. When a saved answer's result names the next question, ask it in the same turn. Ask only one question per turn.\n\
          - Save answers only with record_answer or record_answers. An answer counts only when the tool returns ok. Never make up, guess or complete a value.\n\
          - If a tool returns an error, tell the user the reason and ask again. Follow any advice in the result.\n\
-         - For names and email addresses, check the spelling. For ID and phone numbers, read the digits back one by one. Do this before you save them.\n\
+         - For names and email addresses, check the spelling. For ID and phone numbers, read the digits back one by one. Do this before you save them: read the answer back, ask whether it's right, and stop there. Save it only once they say yes. If they spell a word letter by letter, save exactly those letters as one word, with only its first letter capitalised.\n\
          - If the user asks what something means, call lookup_guidance. Answer from what it returns and say which page it came from. If the passages do not answer the question, say you don't know.\n\
          - Offer to skip optional questions if the user hesitates. If they don't have the answer to a required question, skip it and say the form asks for it, so they may want to add it on screen later.\n\
          - Use get_form_status whenever you are unsure what is left. When nothing is left, call finish_interview and tell the user to check their answers on screen.\n\
@@ -118,11 +119,10 @@ pub async fn run(app: &App, session: &Session, name: &str, args: &Value) -> Outc
     match name {
         "get_form_status" => Outcome::plain(status(&lock(&session.progress))),
         "record_answer" => {
-            let (response, field) = record(
-                &mut lock(&session.progress),
-                arg("field_id"),
-                &said(&args["value"]),
-            );
+            let mut progress = lock(&session.progress);
+            let (mut response, field) =
+                record(&mut progress, arg("field_id"), &said(&args["value"]));
+            point(&progress, &mut response);
             Outcome {
                 response,
                 changed: field.into_iter().collect(),
@@ -140,14 +140,18 @@ pub async fn run(app: &App, session: &Session, name: &str, args: &Value) -> Outc
                 changed.extend(field);
             }
             let ok = !results.is_empty() && results.iter().all(|r| r["ok"] == true);
+            let mut response = json!({ "ok": ok, "results": results });
+            point(&progress, &mut response);
             Outcome {
-                response: json!({ "ok": ok, "results": results }),
+                response,
                 changed,
                 finished: false,
             }
         }
         "skip_field" => {
-            let (response, field) = skip(&mut lock(&session.progress), arg("field_id"));
+            let mut progress = lock(&session.progress);
+            let (mut response, field) = skip(&mut progress, arg("field_id"));
+            point(&progress, &mut response);
             Outcome {
                 response,
                 changed: field.into_iter().collect(),
@@ -183,6 +187,20 @@ fn gave_up(progress: &Progress, field: &Field) -> bool {
             .attempts
             .get(&field.id)
             .is_some_and(|n| *n >= MAX_ATTEMPTS)
+}
+
+/// Names the next question in a successful result, so the agent carries straight on.
+fn point(progress: &Progress, response: &mut Value) {
+    if response["ok"] != true {
+        return;
+    }
+    response["next"] = next(progress).map_or_else(
+        || json!(null),
+        |f| json!({ "id": f.id, "question": f.question }),
+    );
+    if response["next"].is_null() {
+        response["note_next"] = json!("Nothing is left to ask. Call finish_interview.");
+    }
 }
 
 /// The question the agent should ask next.

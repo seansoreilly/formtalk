@@ -22,6 +22,7 @@ pub fn begin(app: &Arc<App>, pdf: Vec<u8>) -> Result<Arc<Session>, formschema::E
     let session = Arc::new(Session {
         id: form.form_id,
         created: Instant::now(),
+        used: Mutex::new(Instant::now()),
         original: pdf,
         progress: Mutex::new(Progress {
             form,

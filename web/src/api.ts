@@ -112,6 +112,6 @@ export async function filled(id: string): Promise<{ pdf: Blob; unsupported: stri
 }
 
 export async function forget(id: string): Promise<void> {
-  // If this fails, the server deletes the form by itself after 30 minutes.
+  // If this fails, the server deletes the form by itself after 30 minutes unused.
   await fetch(path(id), { method: "DELETE", keepalive: true }).catch(() => undefined);
 }
