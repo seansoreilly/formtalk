@@ -121,7 +121,7 @@ async fn talk(
         let event = tokio::select! {
             () = &mut deadline => return Ok("time limit"),
             () = nudge.due() => {
-                if let Some(text) = waiting(session) {
+                if let Some(text) = waiting(session, nudge.asked) {
                     tracing::info!(session = %session.id, "prompting a quiet agent");
                     let _ = call.input.send(Input::Text(text)).await;
                 }
@@ -182,8 +182,14 @@ async fn talk(
             Event::TurnComplete => {
                 reconnects = 0;
                 // Only a turn that spoke counts. A turn of tool calls alone says nothing either way.
-                if !turn.trim().is_empty() && !turn.contains('?') {
-                    nudge.arm(app.config.nudge_after);
+                if !turn.trim().is_empty() {
+                    let asked = turn.contains('?');
+                    let after = if asked {
+                        app.config.check_in_after
+                    } else {
+                        app.config.nudge_after
+                    };
+                    nudge.arm(after, asked);
                 }
                 turn.clear();
                 send(socket, json!({ "type": "turn_complete" })).await
@@ -243,17 +249,21 @@ async fn talk(
     }
 }
 
-/// A one-off prompt for an agent that stopped without asking anything.
+/// A one-off prompt when both sides go quiet: the agent stopped without asking anything, or the
+/// user hasn't answered its question.
 #[derive(Default)]
 struct Nudge {
     at: Option<tokio::time::Instant>,
     used: bool,
+    /// The agent's last turn asked a question.
+    asked: bool,
 }
 
 impl Nudge {
-    fn arm(&mut self, after: Duration) {
+    fn arm(&mut self, after: Duration, asked: bool) {
         if !self.used {
             self.at = Some(tokio::time::Instant::now() + after);
+            self.asked = asked;
         }
     }
 
@@ -282,13 +292,20 @@ impl Nudge {
 }
 
 /// What to tell a quiet agent, or nothing when the interview is over.
-fn waiting(session: &Session) -> Option<String> {
+fn waiting(session: &Session, asked: bool) -> Option<String> {
     let progress = lock(&session.progress);
     tools::next(&progress).map(|f| {
-        format!(
-            "[The user is waiting. Ask the next question: {}]",
-            f.question
-        )
+        if asked {
+            format!(
+                "[The user hasn't answered for a while. Check they're still there, kindly and briefly, then repeat your question. If you had not asked one, ask: {}]",
+                f.question
+            )
+        } else {
+            format!(
+                "[The user is waiting. Ask the next question: {}]",
+                f.question
+            )
+        }
     })
 }
 

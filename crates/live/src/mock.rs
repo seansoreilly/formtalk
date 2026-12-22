@@ -132,6 +132,9 @@ impl Agent {
         if said.starts_with("[The user is waiting") {
             return Some(ask(&next));
         }
+        if said.starts_with("[The user hasn't answered") {
+            return Some(format!("Are you still there? {}", ask(&next)));
+        }
         if said.starts_with('[') {
             return Some(format!(
                 "Hi, I'll help you fill in this form. {}",

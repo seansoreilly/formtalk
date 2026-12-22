@@ -21,6 +21,8 @@ pub struct Config {
     pub max_voice_time: Duration,
     /// How long to wait, after the agent stops without asking anything, before prompting it.
     pub nudge_after: Duration,
+    /// How long to wait for an answer to a question before checking the user is still there.
+    pub check_in_after: Duration,
     /// A form is deleted once it has gone unused this long.
     pub session_ttl: Duration,
     /// Or once it is this old, however much it is used.
@@ -63,6 +65,7 @@ impl Config {
             max_voice_sessions: parsed("MAX_VOICE_SESSIONS", 3),
             max_voice_time: Duration::from_secs(parsed("MAX_VOICE_MINUTES", 10) * 60),
             nudge_after: Duration::from_secs(parsed("NUDGE_SECONDS", 6)),
+            check_in_after: Duration::from_secs(parsed("CHECK_IN_SECONDS", 20)),
             session_ttl: Duration::from_secs(30 * 60),
             session_max: Duration::from_secs(2 * 60 * 60),
             uploads_per_ten_minutes: parsed("UPLOADS_PER_TEN_MINUTES", 10),

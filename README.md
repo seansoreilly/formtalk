@@ -81,6 +81,13 @@ npm test --prefix web
 
 No test uses a real API or needs a key.
 
+To test a real voice call, `scripts/voice-caller.mjs` plays a made-up caller. It speaks with the Mac's built-in voices, streams them to FormTalk as microphone audio, and uses a Gemini text model to decide its replies. It then checks what was saved. It needs macOS and a Gemini key, and each run uses one Gemini Live call.
+
+```sh
+GEMINI_API_KEY=… node scripts/voice-caller.mjs --person tom --voice Daniel \
+  --quirks "Change your email halfway through. Stay silent once."
+```
+
 ## Limits
 
 - Letters outside Western European alphabets can't be drawn on the form yet. The app tells you which answers are affected.

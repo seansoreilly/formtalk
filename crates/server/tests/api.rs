@@ -583,3 +583,18 @@ async fn an_unused_form_expires() {
         .status();
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_silent_user_is_checked_on_once() {
+    let host = start(|c| c.check_in_after = Duration::from_millis(300)).await;
+    let (url, _) = upload(&host, REGISTRATION).await;
+    let mut talk = Talk::start(&url).await;
+    talk.until("turn_complete").await;
+    // The user doesn't answer the first question, so the agent checks on them.
+    let check = talk.until("turn_complete").await;
+    assert!(reply(&check).contains("still there"), "{}", reply(&check));
+    assert!(reply(&check).contains("Full name"), "{}", reply(&check));
+    // Only once, until the user speaks again.
+    let extra = tokio::time::timeout(Duration::from_millis(900), talk.0.next()).await;
+    assert!(extra.is_err(), "{extra:?}");
+}
