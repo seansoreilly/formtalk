@@ -4,7 +4,7 @@ Upload a PDF form, answer its questions out loud, and get the same form back fil
 
 ![Practice mode on the sample patient form. The assistant asks for the suburb, and six answers are already written on the PDF.](docs/interview.png)
 
-FormTalk is for people who find forms hard: low literacy, low vision, English as a second language, or not much time. It reads the form, asks one question at a time, checks each answer, and writes the answers onto the original PDF. It is a personal project, not a product.
+FormTalk is for people who find forms hard: low literacy, low vision, English as a second language, or not much time. It reads the form, asks one question at a time, checks each answer, and writes the answers onto the original PDF. It is a demo from [StepThrough AI](https://stepthrough.au), not a product. You can [watch it fill in a form by voice](https://stepthrough.au/fill-in-a-pdf-form-by-voice/).
 
 What is technically interesting:
 
@@ -12,7 +12,7 @@ What is technically interesting:
 - Answers are written into fillable, flat and scanned PDFs. In a fillable form the questions come from the PDF itself, and a layout service only improves labels and wording. Flat and scanned forms need the layout service to find the questions.
 - The voice agent is behind a trait, so a scripted stand-in runs the whole flow with no keys. The tests use it too.
 
-To try it without any keys, follow [Run it](#run-it) and click a sample form. You type your answers in this mode, because the voice agent is replaced by a script. The screenshots here were taken that way. Live voice has not been run against the real service yet (see Status).
+To try it without any keys, follow [Run it](#run-it) and click a sample form. You type your answers in this mode, because the voice agent is replaced by a script. The screenshots here were taken that way. The video linked above shows live voice.
 
 Read [Real data](#real-data) before using it with anyone's real details.
 
@@ -22,7 +22,7 @@ Read [Real data](#real-data) before using it with anyone's real details.
 |---|---|
 | Fillable forms: read, interview, review, fill, download | Works, tested end to end against a scripted agent |
 | Scanned forms: answer placement | Tested with a hand-made layout file, not yet with real Document Intelligence output |
-| Live voice with Gemini | Written to the published API, not yet run against the real service |
+| Live voice with Gemini | Works: one person filled in the sample patient form by voice, start to finish. Not yet tried with a range of voices, accents or noisy rooms |
 | Azure deployment | Terraform validates, never applied |
 | Traces in Application Insights, evaluation numbers | Not built yet |
 
@@ -122,3 +122,7 @@ Until Gemini runs under an agreement that covers health information, the start p
 2. Add `gemini-api-key`, `di-key` and `access-code` to the Key Vault it created.
 3. Make the `formtalk` package public in your GitHub package settings, so Azure can pull it without a password.
 4. Run `terraform apply` again with `image` set to `ghcr.io/OWNER/formtalk:COMMIT`, where COMMIT is the first 7 characters of a commit on `main`.
+
+## Licence
+
+[MIT](LICENSE). You can use, change and share the code, as long as you keep the copyright notice.
